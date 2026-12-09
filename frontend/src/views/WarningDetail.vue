@@ -1,6 +1,11 @@
 <template>
   <div class="page">
-    <router-link class="back-link" to="/warnings">← 返回预警列表</router-link>
+    <router-link class="back-link" to="/warnings">
+      <svg viewBox="0 0 16 16" width="15" height="15" fill="none" aria-hidden="true">
+        <path d="M10 3.5 5.5 8 10 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      返回预警列表
+    </router-link>
 
     <div v-if="loading" class="card">
       <div class="skeleton skeleton-line" style="width: 40%; height: 22px"></div>
@@ -25,30 +30,30 @@
 
       <div class="card">
         <div class="card-head" style="align-items: center">
-          <h2 class="page-title" style="font-size: 24px">{{ w.title }}</h2>
+          <h2 class="page-title" style="font-size: 1.5rem">{{ w.title }}</h2>
           <StatusBadge :value="w.status" dot />
         </div>
 
-        <div class="row muted" style="margin-bottom: 16px; gap: 12px">
+        <div class="row muted" style="margin-bottom: 16px; gap: 10px">
           <span class="mono" :title="w.public_id">编号 {{ shortId(w.public_id, 10, 6) }}</span>
-          <span>·</span>
+          <span aria-hidden="true">·</span>
           <span>{{ hazardLabel(w.hazard_type) }}</span>
-          <span>·</span>
+          <span aria-hidden="true">·</span>
           <span>创建人 {{ w.created_by }}</span>
         </div>
 
         <div class="detail-grid">
           <div class="detail-item">
             <div class="detail-label">城市</div>
-            <div class="detail-value">{{ cityName(w.city_code) }}</div>
+            <div class="detail-value">{{ w.city_name || cityName(w.city_code) }}</div>
           </div>
           <div class="detail-item">
             <div class="detail-label">有效日期</div>
-            <div class="detail-value">{{ formatDate(w.valid_date) }}</div>
+            <div class="detail-value num">{{ formatDate(w.valid_date) }}</div>
           </div>
           <div class="detail-item">
-            <div class="detail-label">融合累计</div>
-            <div class="detail-value">{{ w.fused_mm }} mm</div>
+            <div class="detail-label">{{ w.indicator_name || '融合累计' }}</div>
+            <div class="detail-value num">{{ w.indicator_value ?? w.fused_mm }} {{ w.indicator_unit || 'mm' }}</div>
           </div>
           <div class="detail-item">
             <div class="detail-label">风险等级</div>
@@ -89,20 +94,14 @@
             type="button"
             :disabled="busy"
             @click="act('submit')"
-          >
-            提交审核
-          </button>
+          >提交审核</button>
 
           <template v-if="!isMine && auth.hasAnyRole('REVIEWER', 'ADMIN') && w.status === 'PENDING_REVIEW'">
             <div class="review-panel">
-              <input v-model="comment" placeholder="审核意见" aria-label="审核意见" />
+              <input v-model="comment" placeholder="审核意见（驳回必填）" aria-label="审核意见" />
             </div>
-            <button class="btn btn-primary" type="button" :disabled="busy" @click="act('review', 'APPROVE')">
-              批准
-            </button>
-            <button class="btn btn-danger" type="button" :disabled="busy" @click="act('review', 'REJECT')">
-              驳回
-            </button>
+            <button class="btn btn-primary" type="button" :disabled="busy" @click="act('review', 'APPROVE')">批准</button>
+            <button class="btn btn-danger" type="button" :disabled="busy" @click="act('review', 'REJECT')">驳回</button>
           </template>
 
           <button
@@ -111,25 +110,21 @@
             type="button"
             :disabled="busy"
             @click="act('publish')"
-          >
-            发布
-          </button>
+          >发布</button>
           <button
             v-if="auth.hasAnyRole('REVIEWER', 'ADMIN') && w.status === 'PUBLISHED'"
             class="btn btn-danger"
             type="button"
             :disabled="busy"
-            @click="act('withdraw')"
-          >
-            撤回
-          </button>
+            @click="withdrawOpen = true"
+          >撤回</button>
         </div>
 
         <div
           v-if="(auth.hasRole('ANALYST') || auth.hasRole('ADMIN')) && (w.status === 'PUBLISHED' || w.status === 'WITHDRAWN')"
           style="margin-top: 20px"
         >
-          <h4 style="margin-bottom: 8px">添加反馈</h4>
+          <h4 style="margin-bottom: 10px">添加反馈</h4>
           <div class="form-row">
             <div class="field" style="min-width: 160px">
               <label class="field-label" for="f-status">反馈状态</label>
@@ -179,8 +174,10 @@
             <div class="detail-item">
               <span class="detail-label">状态</span>
               <span class="detail-value">
-                <StatusBadge kind="taskStatus" :value="currentTask.status" size="sm" />
-                <span v-if="currentTask.overdue" class="badge badge--danger badge--sm">已逾期</span>
+                <span class="badge-group">
+                  <StatusBadge kind="taskStatus" :value="currentTask.status" size="sm" />
+                  <span v-if="currentTask.overdue" class="badge badge--danger badge--sm">已逾期</span>
+                </span>
               </span>
             </div>
             <div class="detail-item">
@@ -195,7 +192,7 @@
             </div>
           </div>
 
-          <div v-if="currentTask.note" class="detail-block">
+          <div v-if="currentTask.note" class="detail-block" style="margin-top: 12px">
             <span class="detail-label">处置说明</span>
             <p class="detail-value">{{ currentTask.note }}</p>
           </div>
@@ -232,7 +229,56 @@
         </template>
       </div>
 
-      <div class="card">
+      <div v-if="w.assessment" class="card">
+        <div class="card-head">
+          <h3 class="card-title">重点灾种研判追溯</h3>
+          <span class="card-subtitle">
+            评估快照 #{{ w.assessment.id }} · 来源 {{ w.assessment.source_mode }}
+          </span>
+        </div>
+
+        <div class="detail-grid">
+          <div class="detail-item">
+            <div class="detail-label">研判指标</div>
+            <div class="detail-value">{{ w.assessment.indicator_name }}</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-label">指标结果</div>
+            <div class="detail-value num">{{ w.assessment.indicator_value }} {{ w.assessment.indicator_unit }}</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-label">触发阈值档位</div>
+            <div class="detail-value mono">{{ w.assessment.threshold_code }}</div>
+          </div>
+          <div class="detail-item">
+            <div class="detail-label">研判时间</div>
+            <div class="detail-value mono">{{ formatDateTime(w.assessment.created_at) }}</div>
+          </div>
+          <div v-if="w.assessment.payload_json?.event_note" class="detail-block">
+            <div class="detail-label">案例说明</div>
+            <div class="detail-value">{{ w.assessment.payload_json.event_note }}</div>
+          </div>
+          <div v-if="assessmentAuxText" class="detail-block">
+            <div class="detail-label">辅助观测/预报参数</div>
+            <div class="detail-value mono">{{ assessmentAuxText }}</div>
+          </div>
+          <div v-if="w.assessment.payload_json?.provenance?.provider" class="detail-block">
+            <div class="detail-label">数据溯源</div>
+            <div class="detail-value">
+              {{ w.assessment.payload_json.provenance.provider }}
+              <span v-if="w.assessment.payload_json.provenance.sha256_response" class="mono muted">
+                · sha256 {{ shortId(w.assessment.payload_json.provenance.sha256_response) }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <p class="muted" style="margin-top: 12px; margin-bottom: 0">
+          ERA5 再分析与离线案例仅用于教学评估溯源；本预警不替代国家气象台官方预警信号。
+        </p>
+      </div>
+
+      <div v-else class="card">
         <div class="card-head">
           <h3 class="card-title">融合追溯</h3>
           <span class="card-subtitle">
@@ -248,19 +294,19 @@
             <tbody>
               <tr v-for="m in w.models" :key="m.model">
                 <td class="cell-primary">{{ m.model }}</td>
-                <td>{{ m.precipitation_mm == null ? '缺测' : m.precipitation_mm }}</td>
+                <td class="num">{{ m.precipitation_mm == null ? '缺测' : m.precipitation_mm }}</td>
               </tr>
               <tr>
                 <td class="cell-primary">等权融合</td>
-                <td class="cell-accent">{{ w.fused_mm }}</td>
+                <td class="cell-accent num">{{ w.fused_mm }}</td>
               </tr>
               <tr>
                 <td class="cell-primary">ECMWF 基线</td>
-                <td>{{ w.baseline_mm ?? '—' }}</td>
+                <td class="num">{{ w.baseline_mm ?? '—' }}</td>
               </tr>
               <tr>
                 <td class="cell-primary">ERA5 代理标签</td>
-                <td>
+                <td class="num">
                   {{ w.proxy_label_mm ?? '—' }}
                   <span class="muted">（再分析，非站点实测）</span>
                 </td>
@@ -275,16 +321,17 @@
           compact
         />
 
-        <ChartPanel
-          v-if="w.models && w.models.length"
-          title="四模式输入"
-          subtitle="柱高为 24h 累计降水；虚线为基线与代理标签"
-          :option="modelBarOption"
-          :height="250"
-          aria-label="四模式降水与基线、代理标签对比柱状图"
-        />
+        <div v-if="w.models && w.models.length" style="margin-top: 16px">
+          <ChartPanel
+            title="四模式输入"
+            subtitle="柱高为 24h 累计降水；虚线为基线与代理标签"
+            :option="modelBarOption"
+            :height="250"
+            aria-label="四模式降水与基线、代理标签对比柱状图"
+          />
+        </div>
 
-        <p class="muted" style="margin-top: 12px">
+        <p class="muted" style="margin-top: 12px; margin-bottom: 0">
           融合值为四模式 24h 累计降水等权平均；ERA5 代理标签仅用于评估，不参与预警判定。
         </p>
       </div>
@@ -302,19 +349,47 @@
             <div class="feedback-meta">
               <StatusBadge kind="feedback" :value="f.response_status" size="sm" />
               <span>{{ f.created_by }}</span>
-              <span>·</span>
-              <span>{{ formatDateTime(f.created_at) }}</span>
+              <span aria-hidden="true">·</span>
+              <span class="mono">{{ formatDateTime(f.created_at) }}</span>
             </div>
             <div class="feedback-content">{{ f.content }}</div>
           </div>
         </TransitionGroup>
       </div>
     </template>
+
+    <div
+      v-if="withdrawOpen"
+      class="apple-dialog-backdrop"
+      role="presentation"
+      @click.self="withdrawOpen = false"
+    >
+      <div
+        class="apple-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="withdraw-dialog-title"
+        aria-describedby="withdraw-dialog-desc"
+      >
+        <h3 id="withdraw-dialog-title" class="apple-dialog-title">确认撤回此预警？</h3>
+        <p id="withdraw-dialog-desc" class="apple-dialog-desc">
+          撤回后该预警将从已发布列表中下线，关联的未完成响应任务也会自动关闭。此操作不可撤销。
+        </p>
+        <div class="apple-dialog-actions">
+          <button class="btn btn-ghost" type="button" :disabled="busy" @click="withdrawOpen = false">
+            取消
+          </button>
+          <button class="btn btn-danger" type="button" :disabled="busy" @click="confirmWithdraw">
+            确认撤回
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiFetch } from '../api'
 import { auth } from '../auth'
@@ -337,6 +412,7 @@ const busy = ref(false)
 const comment = ref('')
 const feedbackStatus = ref('RECEIVED')
 const feedbackContent = ref('')
+const withdrawOpen = ref(false)
 
 const tasks = ref([])
 const taskError = ref('')
@@ -354,6 +430,15 @@ const canActOnTask = computed(() => {
 const isMine = computed(
   () => w.value && auth.user && w.value.created_by === auth.user.username
 )
+
+const assessmentAuxText = computed(() => {
+  const aux = w.value?.assessment?.payload_json?.auxiliary
+  if (!aux || typeof aux !== 'object') return ''
+  return Object.entries(aux)
+    .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+    .map(([k, v]) => `${k}=${v}`)
+    .join(' · ')
+})
 
 const modelBarOption = computed(() => {
   const item = w.value
@@ -410,10 +495,11 @@ const stages = computed(() => {
     publishNote = '已撤回'
   }
 
+  const indicatorText = `${item.indicator_value ?? item.fused_mm} ${item.indicator_unit || 'mm'}`
   return [
-    { key: 'monitor', label: '监测', state: 'done', note: '离线数据快照' },
-    { key: 'forecast', label: '预测', state: 'done', note: '四模式 24h' },
-    { key: 'analysis', label: '研判', state: 'done', note: `${item.fused_mm} mm` },
+    { key: 'monitor', label: '监测', state: 'done', note: item.assessment ? '案例/试算快照' : '离线数据快照' },
+    { key: 'forecast', label: '预测', state: 'done', note: item.assessment ? item.assessment.source_mode : '四模式 24h' },
+    { key: 'analysis', label: '研判', state: 'done', note: indicatorText },
     {
       key: 'warning',
       label: '预警',
@@ -465,6 +551,12 @@ function cityName(code) {
 
 function hazardLabel(value) {
   return HAZARD_TYPE[value] || value || '—'
+}
+
+function onDialogKeydown(e) {
+  if (e.key === 'Escape' && withdrawOpen.value && !busy.value) {
+    withdrawOpen.value = false
+  }
 }
 
 async function load(showSkeleton = true) {
@@ -524,12 +616,26 @@ async function actOnTask(kind) {
   }
 }
 
+async function confirmWithdraw() {
+  withdrawOpen.value = false
+  await act('withdraw')
+}
+
 onMounted(async () => {
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', onDialogKeydown)
+  }
   const [citiesResult] = await Promise.allSettled([apiFetch('/cities')])
   if (citiesResult.status === 'fulfilled') {
     cities.value = citiesResult.value
   }
   await load()
+})
+
+onUnmounted(() => {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('keydown', onDialogKeydown)
+  }
 })
 
 async function act(kind, decision) {

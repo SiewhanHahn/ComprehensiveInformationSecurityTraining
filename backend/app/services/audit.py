@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from ..deps import CurrentUser, client_ip, request_id
 from ..models import AuditLog
 
+_UNSET = object()
+
 
 def _clip(value: str | None, width: int) -> str | None:
     if value is None:
@@ -59,8 +61,12 @@ class AuditContext:
         resource_id: str | None = None,
         result: str = "SUCCESS",
         reason: str | None = None,
-        actor_role: str | None = None,
+        actor_role: str | None | object = _UNSET,
     ) -> None:
+        if actor_role is _UNSET:
+            resolved_role = (",".join(sorted(self.actor.roles)) or None) if self.actor else None
+        else:
+            resolved_role = actor_role or None
         add_audit(
             self.db,
             action=action,
@@ -69,7 +75,7 @@ class AuditContext:
             result=result,
             reason=reason,
             actor_id=self.actor.id if self.actor else None,
-            actor_role=actor_role or (",".join(sorted(self.actor.roles)) if self.actor else None),
+            actor_role=resolved_role,
             request_id=self.request_id,
             ip_address=self.ip_address,
         )

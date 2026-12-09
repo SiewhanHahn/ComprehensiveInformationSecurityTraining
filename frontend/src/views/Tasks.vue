@@ -6,19 +6,19 @@
         <span class="page-subtitle">预警发布后自动派发处置任务 · 超时由定时扫描升级</span>
       </div>
       <div class="page-actions">
-        <button class="btn btn-ghost btn-sm" type="button" :disabled="loading" @click="load()">
+        <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="load()">
           <span v-if="loading" class="spinner spinner--dark"></span>
           刷新
         </button>
       </div>
     </div>
 
-    <div class="row" role="tablist" aria-label="任务状态筛选" style="gap: 6px; margin-bottom: 16px">
+    <div class="segmented" role="tablist" aria-label="任务状态筛选" style="margin-bottom: 16px">
       <button
         v-for="tab in tabs"
         :key="tab.value"
-        class="btn btn-sm"
-        :class="activeTab === tab.value ? 'btn-primary' : 'btn-ghost'"
+        class="segmented-item"
+        :class="{ 'is-active': activeTab === tab.value }"
         type="button"
         role="tab"
         :aria-selected="activeTab === tab.value"
@@ -242,5 +242,8 @@ onMounted(load)
 
 .task-note {
   width: 200px;
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 0.8125rem;
 }
 </style>

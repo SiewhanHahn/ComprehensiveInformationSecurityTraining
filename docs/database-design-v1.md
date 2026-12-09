@@ -43,7 +43,7 @@ PUBLISHED -> WITHDRAWN
 
 ## 3. 表设计
 
-以下 19 张表为当前结构：前 16 张覆盖暴雨端到端闭环，`0005` 新增 3 张支撑 B 档的通知与响应任务，`0006` 为 `users(is_active)` 补建 `idx_users_active`；ORM 与 Alembic 迁移已在 MySQL 8.4 容器中验证（`0001`~`0006` 已应用）。其余七类灾种复用用户、角色、预警状态机、审批和审计结构，灾种专属指标字段通过后续迁移扩展，不把未实现字段写成已完成。
+以下 20 张表为当前结构：前 16 张覆盖暴雨核心数据与预警闭环，`0005` 新增 3 张支撑通知与响应任务，`0006` 为 `users(is_active)` 补建 `idx_users_active`，`0007` 新增 `hazard_assessments` 并扩展 `warnings` / `warning_thresholds` 以支撑 4 类重点灾种研判闭环与 4 类基本灾种阈值配置；ORM 与 Alembic 迁移已在 MySQL 8.4 容器中验证（`0001`~`0007` 已应用）。
 
 ### 3.1 users
 
@@ -180,13 +180,13 @@ PUBLISHED -> WITHDRAWN
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
 | id | BIGINT UNSIGNED | PK | 主键 |
-| hazard_type | VARCHAR(32) | NOT NULL DEFAULT 'RAINSTORM' | 灾种代码；MVP 为 RAINSTORM |
-| code | VARCHAR(32) | NOT NULL | MODERATE/HEAVY/STORM |
-| threshold_mm | DECIMAL(10,3) | NOT NULL | 24 小时阈值 |
-| level | VARCHAR(16) | NOT NULL | 教学风险等级（BLUE/YELLOW/ORANGE，预留 RED；仅界面可视化分级，不代表官方预警信号） |
+| hazard_type | VARCHAR(32) | NOT NULL DEFAULT 'RAINSTORM' | 灾种代码（`0007` 预置 8 类灾种） |
+| code | VARCHAR(32) | NOT NULL | 阈值档位代码（如 MODERATE/HEAVY/STORM 或 BLUE/YELLOW/ORANGE/RED） |
+| threshold_mm | DECIMAL(10,3) | NOT NULL | 主指标阈值数值（兼容列名：暴雨为 mm，台风为 m/s 等） |
+| level | VARCHAR(16) | NOT NULL | 教学风险等级（BLUE/YELLOW/ORANGE/RED；仅界面可视化分级，不代表官方预警信号） |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE | 是否启用 |
 
-> 注意：`level` 的色码仅是教学演示用的风险分级标识，对应 `MODERATE(10mm -> BLUE)` / `HEAVY(25mm -> YELLOW)` / `STORM(50mm -> ORANGE)` 的日累计阈值，**不代表国家气象台官方蓝/黄/橙/红预警发布标准**。MVP 的 `threshold_mm` 是暴雨专用字段；扩展到其他灾种时需增加指标代码/单位等字段，不能直接复用毫米阈值。唯一键为 `hazard_type, code`。
+> 注意：`level` 的色码仅是教学演示用的风险分级标识，**不代表国家气象台官方蓝/黄/橙/红预警发布标准**。唯一键为 `(hazard_type, code)`；迁移 `0007` 按 `backend/app/hazards.py` 幂等写入 8 类灾种全部 24 档教学阈值，其中 `threshold_mm` 列按数值类型承载对应灾种主指标阈值，指标名称与单位由 `hazards.py` 与 `hazard_assessments` 明确标注。
 
 ### 3.11 warning_results
 
@@ -214,8 +214,9 @@ PUBLISHED -> WITHDRAWN
 | --- | --- | --- | --- |
 | id | BIGINT UNSIGNED | PK | 主键 |
 | public_id | VARCHAR(26) | UNIQUE, NOT NULL | 对外不可猜测标识 |
-| warning_result_id | BIGINT UNSIGNED | FK, NOT NULL | 计算结果 |
-| hazard_type | VARCHAR(32) | NOT NULL DEFAULT 'RAINSTORM' | 灾种代码；MVP 为 RAINSTORM |
+| warning_result_id | BIGINT UNSIGNED | NULL, FK -> warning_results.id | 暴雨回放计算结果（非暴雨重点灾种可为空） |
+| hazard_assessment_id | BIGINT UNSIGNED | NULL, FK -> hazard_assessments.id | `0007` 新增：重点灾种研判评估单外键 |
+| hazard_type | VARCHAR(32) | NOT NULL DEFAULT 'RAINSTORM' | 灾种代码（含 `idx_warnings_hazard_type` 索引） |
 | created_by | BIGINT UNSIGNED | FK, NOT NULL | 分析员 |
 | status | VARCHAR(32) | NOT NULL | 状态机状态 |
 | title | VARCHAR(200) | NOT NULL | 标题 |
@@ -340,6 +341,29 @@ MVP 中反馈只做追加记录、展示和审计，不自动回流训练模型�
 
 预警发布时自动插入一条任务（`assignee_id` = 预警创建者，`due_at` = 创建时刻 + `RESPONSE_TASK_DUE_MINUTES`）。用户操作路径只走 `PENDING → ACKED → COMPLETED`；**超时不改 `status`**，只写 `escalated_at` 并让 `escalation_level` 加一，因此「已逾期」由 `status != COMPLETED AND due_at < now` 计算，而不是一个独立状态。扫描只取 `escalated_at IS NULL` 的任务，保证同一任务只升级一次。预警撤回时，系统在同一事务里把该预警下所有未完成任务直接置 `COMPLETED` 并写 `RESPONSE_TASK_CLOSE`（`actor_role = SYSTEM`），避免已撤回预警继续被升级通知。
 
+### 3.20 hazard_assessments（迁移 `0007` 新增）
+
+记录重点灾种（`RAINSTORM` / `TYPHOON` / `SNOWSTORM` / `THUNDERSTORM`）从历史案例或外部试算转入正式预警前保存的不可变研判评估快照。
+
+| 字段 | 类型 | 约束 | 说明 |
+| --- | --- | --- | --- |
+| id | BIGINT UNSIGNED | PK | 主键 |
+| hazard_type | VARCHAR(32) | NOT NULL | 重点灾种代码 |
+| city_code | VARCHAR(32) | NOT NULL | 城市标识 |
+| city_name | VARCHAR(64) | NOT NULL | 城市中文名 |
+| valid_date | DATE | NOT NULL | 有效日期（UTC） |
+| indicator_name | VARCHAR(64) | NOT NULL | 主指标名称（如 10 米最大风速） |
+| indicator_unit | VARCHAR(16) | NOT NULL | 指标单位（`mm` / `m/s` / `cm` / `J/kg`） |
+| indicator_value | DECIMAL(10,3) | NOT NULL | 指标值 |
+| risk_level | VARCHAR(16) | NULL | 建议教学风险等级 |
+| threshold_code | VARCHAR(32) | NOT NULL | 所选阈值档位代码 |
+| source_mode | VARCHAR(32) | NOT NULL | 评估来源（`ERA5_ARCHIVE` / `REPLAY_SAMPLE` / `EXTERNAL_TRIAL`） |
+| payload_json | JSON | NOT NULL | 辅助观测要素与来源声明快照 |
+| created_by | BIGINT UNSIGNED | FK -> users.id, NOT NULL | 创建评估的分析员/管理员 |
+| created_at | DATETIME(6) | NOT NULL | 创建时间（UTC） |
+
+索引：`idx_hazard_assessments_type_date (hazard_type, valid_date)`。4 类基本预测灾种（`DROUGHT` / `HEATWAVE` / `COLD_WAVE` / `HAIL_WIND`）的在线参数预测为只读教学试算，不写入本表或 `warnings` 表。
+
 ## 4. 事务与约束
 
 - 预警状态变更使用 `SELECT ... FOR UPDATE` 锁定预警行，校验状态后更新。
@@ -357,8 +381,8 @@ MVP 中反馈只做追加记录、展示和审计，不自动回流训练模型�
 
 数据源：
 
-- `OPEN_METEO_PREVIOUS_RUNS`：FORECAST
-- `OPEN_METEO_ERA5`：REANALYSIS
-- `NOAA_GHCN_DAILY`：OBSERVATION
+- `OPEN_METEO_PREVIOUS_RUNS`：FORECAST（九城 24 小时前预报回溯及雷电强对流个例）
+- `OPEN_METEO_ERA5`：REANALYSIS（九城代理标签及台风/雪灾历史个例，非地面站点实测）
+- `NOAA_GHCN_DAILY`：OBSERVATION（独立站点交叉核验）
 
-不在初始化脚本中写入真实账号密码；演示账号由 seed 命令使用环境变量或交互方式创建。
+迁移 `0007` 与 `seed` 共同保证 `warning_thresholds` 包含全部 8 类灾种教学阈值；不在初始化脚本中写入真实账号密码，演示账号由 `seed` 从 `.env` 环境变量创建。

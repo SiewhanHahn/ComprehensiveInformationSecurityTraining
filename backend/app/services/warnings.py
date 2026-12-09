@@ -13,11 +13,32 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..cities import DEFAULT_MODELS, LEAD_HOURS, MODEL_DISPLAY
+from ..cities import CITIES, DEFAULT_MODELS, LEAD_HOURS, MODEL_DISPLAY
 from ..clock import utcnow
 from ..deps import ROLE_ADMIN, ROLE_ANALYST, ROLE_REVIEWER, CurrentUser
-from ..models import Dataset, ForecastRecord, FusionInput, FusionRun, User, Warning, WarningFeedback, WarningResult, WarningReview
-from ..schemas import FeedbackRequest, ModelValue, WarningCreate, WarningDetailOut, WarningOut, WarningUpdate
+from ..hazards import HAZARDS_BY_CODE, KEY_HAZARD_CODES
+from ..models import (
+    Dataset,
+    ForecastRecord,
+    FusionInput,
+    FusionRun,
+    HazardAssessment,
+    User,
+    Warning,
+    WarningFeedback,
+    WarningResult,
+    WarningReview,
+    WarningThreshold,
+)
+from ..schemas import (
+    FeedbackRequest,
+    HazardAssessmentOut,
+    ModelValue,
+    WarningCreate,
+    WarningDetailOut,
+    WarningOut,
+    WarningUpdate,
+)
 from ..security import new_public_id
 from .audit import AuditContext
 from .notifications import NOTIFY_PUBLISHED, NOTIFY_WITHDRAWN, notify_warning
@@ -88,8 +109,15 @@ def get_visible_warning(db: Session, public_id: str, current: CurrentUser) -> Wa
     return w
 
 
-def list_warnings(db: Session, current: CurrentUser, status: str | None) -> list[Warning]:
+def list_warnings(
+    db: Session,
+    current: CurrentUser,
+    status: str | None,
+    hazard_type: str | None = None,
+) -> list[Warning]:
     if status is not None and status not in WARNING_STATUSES:
+        raise HTTPException(status_code=400, detail="INVALID_PARAMETER")
+    if hazard_type is not None and hazard_type not in HAZARDS_BY_CODE:
         raise HTTPException(status_code=400, detail="INVALID_PARAMETER")
     stmt = select(Warning)
     if is_viewer_only(current):
@@ -98,6 +126,8 @@ def list_warnings(db: Session, current: CurrentUser, status: str | None) -> list
         stmt = stmt.where(Warning.status == PUBLISHED)
     elif status is not None:
         stmt = stmt.where(Warning.status == status)
+    if hazard_type is not None:
+        stmt = stmt.where(Warning.hazard_type == hazard_type)
     return list(db.scalars(stmt.order_by(Warning.id.desc())).all())
 
 
@@ -110,18 +140,52 @@ def usernames(db: Session, user_ids: set[int]) -> dict[int, str]:
 
 def to_out(w: Warning, names: dict[int, str]) -> WarningOut:
     result = w.warning_result
+    assessment = getattr(w, "hazard_assessment", None)
+    if result is not None:
+        city_code = result.city_code
+        city_name = CITIES.get(result.city_code, result.city_code)
+        valid_date = result.valid_date
+        risk_level = result.risk_level
+        fused_mm = float(result.fused_mm)
+        indicator_name = "24 小时累计降水"
+        indicator_unit = "mm"
+        indicator_value = fused_mm
+    elif assessment is not None:
+        city_code = assessment.city_code
+        city_name = assessment.city_name
+        valid_date = assessment.valid_date
+        risk_level = assessment.risk_level
+        fused_mm = float(assessment.indicator_value)
+        indicator_name = assessment.indicator_name
+        indicator_unit = assessment.indicator_unit
+        indicator_value = float(assessment.indicator_value)
+    else:
+        city_code = ""
+        city_name = None
+        valid_date = date.min
+        risk_level = None
+        fused_mm = 0.0
+        indicator_name = None
+        indicator_unit = None
+        indicator_value = None
+
     return WarningOut(
         public_id=w.public_id,
         hazard_type=w.hazard_type,
+        hazard_assessment_id=getattr(w, "hazard_assessment_id", None),
         status=w.status,
         title=w.title,
         area_text=w.area_text,
         impact_text=w.impact_text,
         reasoning_text=w.reasoning_text,
-        city_code=result.city_code if result else "",
-        valid_date=result.valid_date if result else date.min,
-        risk_level=result.risk_level if result else None,
-        fused_mm=float(result.fused_mm) if result else 0.0,
+        city_code=city_code,
+        city_name=city_name,
+        valid_date=valid_date,
+        risk_level=risk_level,
+        fused_mm=fused_mm,
+        indicator_name=indicator_name,
+        indicator_unit=indicator_unit,
+        indicator_value=indicator_value,
         version_no=w.version_no,
         created_by=names.get(w.created_by, str(w.created_by)),
         submitted_at=w.submitted_at,
@@ -137,9 +201,10 @@ def to_out_list(db: Session, warnings: list[Warning]) -> list[WarningOut]:
 
 
 def to_detail_out(db: Session, w: Warning, names: dict[int, str]) -> WarningDetailOut:
-    """预警详情：在列表字段基础上附带融合追溯（四模式输入、基线、代理标签、数据集版本）。"""
+    """预警详情：在列表字段基础上附带融合追溯或重点灾种研判快照。"""
     base = to_out(w, names)
     result = w.warning_result
+    assessment = getattr(w, "hazard_assessment", None)
     baseline_mm = None
     proxy_label_mm = None
     dataset_version = None
@@ -163,12 +228,32 @@ def to_detail_out(db: Session, w: Warning, names: dict[int, str]) -> WarningDeta
                 .where(ForecastRecord.id.in_([i.forecast_record_id for i in inputs]))
                 .limit(1)
             )
+    assessment_out = (
+        HazardAssessmentOut(
+            id=assessment.id,
+            hazard_type=assessment.hazard_type,
+            city_code=assessment.city_code,
+            city_name=assessment.city_name,
+            valid_date=assessment.valid_date,
+            indicator_name=assessment.indicator_name,
+            indicator_unit=assessment.indicator_unit,
+            indicator_value=float(assessment.indicator_value),
+            risk_level=assessment.risk_level,
+            threshold_code=assessment.threshold_code,
+            source_mode=assessment.source_mode,
+            payload_json=assessment.payload_json,
+            created_at=assessment.created_at,
+        )
+        if assessment is not None
+        else None
+    )
     return WarningDetailOut(
         **base.model_dump(),
         baseline_mm=baseline_mm,
         proxy_label_mm=proxy_label_mm,
         dataset_version=dataset_version,
         models=models,
+        assessment=assessment_out,
     )
 
 
@@ -181,6 +266,53 @@ def list_feedback(db: Session, w: Warning) -> list[WarningFeedback]:
 
 
 def create_warning(db: Session, body: WarningCreate, actor: CurrentUser, audit: AuditContext) -> Warning:
+    if body.hazard_assessment_id is not None:
+        assessment = db.get(HazardAssessment, body.hazard_assessment_id)
+        if assessment is None:
+            raise HTTPException(status_code=404, detail="NOT_FOUND")
+        if assessment.hazard_type not in KEY_HAZARD_CODES:
+            raise HTTPException(status_code=400, detail="HAZARD_NOT_KEY")
+        if body.hazard_type != assessment.hazard_type:
+            raise HTTPException(status_code=422, detail="HAZARD_MISMATCH")
+        threshold_row = db.scalar(
+            select(WarningThreshold).where(
+                WarningThreshold.hazard_type == assessment.hazard_type,
+                WarningThreshold.code == assessment.threshold_code,
+                WarningThreshold.is_active.is_(True),
+            )
+        )
+        if (
+            threshold_row is None
+            or assessment.risk_level is None
+            or assessment.indicator_value < threshold_row.threshold_mm
+        ):
+            raise HTTPException(status_code=409, detail="THRESHOLD_NOT_REACHED")
+
+        w = Warning(
+            public_id=new_public_id(),
+            warning_result_id=None,
+            hazard_assessment_id=assessment.id,
+            hazard_type=assessment.hazard_type,
+            created_by=actor.id,
+            status=DRAFT,
+            title=body.title,
+            area_text=body.area_text,
+            impact_text=body.impact_text,
+            reasoning_text=body.reasoning_text,
+        )
+        db.add(w)
+        audit.record(
+            "WARNING_CREATE",
+            resource_type="warning",
+            resource_id=w.public_id,
+            reason=f"{assessment.hazard_type}:assessment={assessment.id}",
+        )
+        db.flush()
+        return w
+
+    if body.hazard_type != "RAINSTORM" or not body.city_code or body.valid_date is None or not body.threshold_code:
+        raise HTTPException(status_code=422, detail="VALIDATION_ERROR")
+
     compute = compute_replay(db, body.city_code, body.valid_date, body.threshold_code)
     if compute is None:
         raise HTTPException(status_code=404, detail="NOT_FOUND")

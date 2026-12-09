@@ -38,13 +38,18 @@ def fetch_station(station: str) -> list[dict]:
             tenths_mm = int(raw)
         except ValueError:
             continue
-        if tenths_mm == 9999:
+        if tenths_mm == 9999 or tenths_mm < 0:
+            continue
+        try:
+            lat = float((row.get("LATITUDE") or "").strip())
+            lon = float((row.get("LONGITUDE") or "").strip())
+        except ValueError:
             continue
         rows.append({
             "station": row.get("STATION"),
             "date": row.get("DATE"),
-            "lat": float(row["LATITUDE"]),
-            "lon": float(row["LONGITUDE"]),
+            "lat": lat,
+            "lon": lon,
             "name": row.get("NAME"),
             "prcp_mm": tenths_mm / 10.0,
             "attributes": row.get("PRCP_ATTRIBUTES", ""),

@@ -2,9 +2,10 @@ import json
 from pathlib import Path
 from threading import Lock
 
-from ..schemas import ExperimentDetail, ExperimentListItem, MetricBundle
+from ..schemas import AblationSummaryOut, ExperimentDetail, ExperimentListItem, MetricBundle
 
-POOLED_PATH = Path("data/results/pooled.json")
+POOLED_PATH = Path(__file__).resolve().parents[3] / "data" / "results" / "pooled.json"
+ABLATION_PATH = Path(__file__).resolve().parents[3] / "data" / "results" / "ablation_summary.json"
 
 LABEL_NOTE = (
     "标签为 ERA5 再分析日累计降水（代理标签，非站点实测）；"
@@ -14,6 +15,10 @@ LABEL_NOTE = (
 _cache_lock = Lock()
 _cache_mtime: float | None = None
 _cache_data: list[dict] | None = None
+
+_ablation_lock = Lock()
+_ablation_mtime: float | None = None
+_ablation_data: dict | None = None
 
 
 def _load() -> list[dict]:
@@ -89,3 +94,28 @@ def get_experiment(version: str) -> ExperimentDetail | None:
             label_note=LABEL_NOTE,
         )
     return None
+
+
+def _load_ablation() -> dict | None:
+    """解析并缓存 ablation_summary.json，文件 mtime 变化时才重新读取。"""
+    global _ablation_mtime, _ablation_data
+    if not ABLATION_PATH.exists():
+        return None
+    mtime = ABLATION_PATH.stat().st_mtime
+    with _ablation_lock:
+        if _ablation_data is None or _ablation_mtime != mtime:
+            with ABLATION_PATH.open("r", encoding="utf-8") as f:
+                raw = json.load(f)
+            cleaned_blocks = []
+            for blk in raw.get("thresholds", []):
+                cleaned_blocks.append({k: v for k, v in blk.items() if k != "curves"})
+            _ablation_data = {**raw, "thresholds": cleaned_blocks}
+            _ablation_mtime = mtime
+        return _ablation_data
+
+
+def get_ablation_summary() -> AblationSummaryOut | None:
+    raw = _load_ablation()
+    if raw is None:
+        return None
+    return AblationSummaryOut(**raw)

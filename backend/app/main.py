@@ -166,4 +166,9 @@ async def unhandled_error_handler(request: Request, exc: Exception):
     if rid:
         # 异常穿过了 request_id 中间件，它没机会写响应头，在这里补齐以保持与 body 一致
         response.headers["X-Request-ID"] = rid
+    origin = request.headers.get("origin")
+    if origin and origin in settings.cors_origin_list:
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Vary"] = "Origin"
     return response

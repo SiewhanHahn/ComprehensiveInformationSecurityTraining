@@ -1,192 +1,110 @@
-# Ubuntu Docker Compose 部署规划 V2
+# Ubuntu Docker Compose 部署与运维指南
 
-## 1. 目标与当前状态
+本文档说明「气象灾害预测与预警系统」在 Ubuntu 26.04 LTS 虚拟机环境下的容器化部署拓扑、配置安全边界、启动命令、备份恢复规范以及交付压缩包检查要求。
 
-本规划目标是在 Ubuntu 26.04 LTS 虚拟机上使用 Docker CE 与 Docker Compose 插件，并通过仓库根目录的 Dockerfile 和 Compose 配置，一键构建、初始化并启动前端、后端、MySQL 与 Redis。VM 项目目录规划为 `~/Projects/ComprehensiveInformationSecurityTraining`，通过 SSH 管理。
+---
 
-环境检查已确认目标 VM 为 Ubuntu 26.04 LTS、x86_64，`python3 --version` 报告 Python 3.14.4，Docker CE 29.7.2 与 Docker Compose 插件 5.5.0 已安装，`docker.service` 已启用。宿主机无需安装 MySQL；官方 `mysql:8.4.11` 容器镜像可用。MySQL、Redis 及项目容器尚未启动或验证。当前仓库尚无 Dockerfile、Compose 配置及前端工程；后端也仅为 FastAPI 骨架和研究脚本。Compose 服务设计与运行验收均待实现。`shawn` 已加入 `docker` 组，重新登录后可直接执行 Docker 命令；该组权限基本等价于 root，仅应限于本机开发 VM。
+## 1. 目标环境与镜像栈
 
-| 项目 | 当前状态 | 下一步 |
-| --- | --- | --- |
-| Docker CE | 29.7.2，已安装并运行 | 无需重复安装 |
-| Docker Compose | 插件 5.5.0 | 用 `docker compose config` 校验配置 |
-| docker 组 | `shawn` 已加入并验证 | 保持仅限本机开发 |
-| MySQL 容器 | 未启动 | 编写 Compose 后首次启动 |
-| Redis 容器 | 未启动 | 编写 Compose 并接入 Session/缓存 |
-| 前端/后端容器 | 无 Dockerfile、无业务 API | 按 M1~M4 实现 |
-| 测试与交付 | 测试报告模板已创建，尚无实测结果；无压缩包 | 按 `docs/test-report-v1.md` 留证 |
+- **宿主机**：Ubuntu 26.04 LTS（x86_64），推荐通过 SSH 管理，项目目录为 `~/Projects/ComprehensiveInformationSecurityTraining`。
+- **容器运行时**：Docker CE（实测 29.7.2）与 Docker Compose 插件（实测 v5.5.0），统一使用 `docker compose` 命令。
+- **后端基础环境**：根目录 [Dockerfile](../Dockerfile) 基于 `ubuntu:26.04` 安装 Python 3.14.4 与锁定依赖，非 root 用户运行 FastAPI/Uvicorn 服务。
+- **前端运行环境**：[frontend/Dockerfile](../frontend/Dockerfile) 构建 Vue 3 + Vite 生产静态资源，由轻量 Nginx 容器托管并反向代理 `/api`。
+- **数据库与缓存**：官方 `mysql:8.4.11`（InnoDB、utf8mb4、UTC）与 `redis:8.10.2`；通过独立一次性 `migrate`（Alembic 迁移）和 `seed`（幂等初始化）容器完成库表和演示数据准备。
 
-## 2. 目标环境与技术选型
+---
 
-- 主机：Ubuntu 26.04 LTS，x86_64；日常管理通过 SSH。
-- 容器运行时：Docker CE（当前安装 29.7.2）；编排使用 Docker Compose 插件，命令统一为 `docker compose`（当前 v5.5.0）。
-- 后端基础镜像：目标运行时为 Python 3.14.4。截至 2026-10-20，Docker 官方 `python:3.14.4` 标签不可用（官方镜像提供 3.14.8），因此默认使用 `ubuntu:26.04` 基础镜像安装发行版 Python 3.14.4；构建后运行 `python3 --version` 核对实际版本。若改用官方 Python 镜像，只能使用 3.14.8，需明确记录该补丁版本差异。
-- 版本核对注意：检查时 VM 的 `python3 --version` 报告 3.14.4，但 apt 包元数据中的 `python3` 为 `3.14.3-0ubuntu2`；容器构建和文档记录必须区分“解释器版本”与“发行版包版本”，以实际执行结果为准。
-- 数据库：MySQL 8.4，固定官方 `mysql:8.4.11` 镜像（已确认该标签提供 amd64）；不依赖宿主机安装 MySQL。
-- 缓存：Redis 8.10.2，使用官方 `redis:8.10.2` 镜像；实施构建时核实标签可拉取并固定镜像摘要。Redis 服务始终随 Compose 启动，用于服务端 Session 和可重建缓存，不作为权威数据存储。API 的 Session/Redis 集成尚未实现，集成前不得声称应用已在读写 Redis。
-- 前端：独立前端 Dockerfile 构建静态资源，并由轻量 Web 服务容器提供；具体框架/工程目录确定后再定实现细节。
-- 后端：根目录 `Dockerfile` 构建 FastAPI/Uvicorn 服务。容器以非 root 用户运行。
-- 数据库迁移：独立的一次性 Compose 服务执行 Alembic；迁移成功后才启动 API。seed 为演示必需，幂等创建角色、数据源、教学阈值和演示账号，不写死通用默认密码。
+## 2. 服务拓扑与仓库编排文件
 
-## 3. 服务拓扑与一键启动
+根目录与部署相关文件均已就绪：
 
-目标 Compose 服务：
+- [compose.yaml](../compose.yaml)：主服务编排（网络、健康检查、命名卷、环境变量注入与端口绑定）。
+- [compose.defense.yaml](../compose.defense.yaml)：离线答辩隔离覆盖配置，将 `default` 设为 `internal: true` 切断后端/调度器/存储外网路由，仅 `frontend` 挂载 `entrance` 网络并监听 `127.0.0.1:18080`。
+- [Dockerfile](../Dockerfile) 与 [frontend/Dockerfile](../frontend/Dockerfile)：后端、调度器与前端镜像构建定义。
+- [.dockerignore](../.dockerignore) 与 [.env.example](../.env.example)：排除敏感文件与构建缓存；提供环境变量模板。
 
-| 服务 | 生命周期 | 职责 | 启动条件 |
+`compose.yaml` 包含以下 7 个服务：
+
+| 服务 | 生命周期 | 职责 | 依赖条件 |
 | --- | --- | --- | --- |
-| `mysql` | 长期运行 | MySQL 8.4 持久化业务数据 | 初始化配置齐全且健康检查通过 |
-| `redis` | 长期运行 | 服务端 Session 与可重建缓存 | 健康检查通过；API 集成 Session 后作为强依赖 |
-| `migrate` | 一次性 | 执行 `alembic upgrade head` | `mysql` healthy；失败非零退出 |
-| `seed` | 一次性 | 幂等创建角色、数据源、阈值和演示账号（密码由本地配置提供） | 迁移成功；失败阻止 API 启动 |
-| `api` | 长期运行 | FastAPI HTTP API | 数据库健康、迁移及必要 seed 成功 |
-| `scheduler` | 长期运行 | 定时扫描：通知补投（B 档第一刀）；复用 API 镜像，不占端口、不挂 `data/results` | `mysql` healthy 且迁移成功 |
-| `frontend` | 长期运行 | 提供前端页面并调用 API | 前端镜像构建成功；API 地址配置正确 |
+| `mysql` | 常驻 | MySQL 8.4 业务数据持久化（挂载命名卷 `mysql_data`） | 初始化密码齐全且健康检查通过 |
+| `redis` | 常驻 | 服务端 Session 存储与登录限流计数 | `redis-cli ping` 健康检查通过 |
+| `migrate` | 一次性 | 执行 `alembic upgrade head` 迁移数据库结构 | `mysql` healthy |
+| `seed` | 一次性 | 幂等创建角色、数据源、教学阈值、演示账号与离线回放样本 | `migrate` 退出码 `0` |
+| `api` | 常驻 | FastAPI HTTP API（只读挂载 `./data/results:/app/data/results:ro`） | `mysql` healthy、`redis` healthy、`seed` 完成 |
+| `scheduler` | 常驻 | 复用 API 镜像执行定时扫描：站内通知补投、响应任务超时标记与升级 | `mysql` healthy、`migrate` 完成 |
+| `frontend` | 常驻 | Nginx 提供前端静态页面并代理 `/api`、`/health*` 到 `api` | `api` healthy |
 
-根目录规划文件：
+---
 
-- `Dockerfile`：基于 `ubuntu:26.04` 安装 `python3`、`python3-venv`、`python3-pip`（目标 Python 3.14.4），安装锁定依赖并配置非 root 运行。
-- `frontend/Dockerfile`（或前端工程对应位置）：构建并提供前端静态资源。
-- `compose.yaml`：声明上述服务、私有网络、依赖健康状态、卷、环境变量和端口。
-- `.dockerignore`：排除 `.env`、`.venv`、缓存数据、结果、字节码和版本控制目录。
-- `.env.example`：仅列变量名和说明，不放真实凭据。
+## 3. Docker CE 安装与常用运维命令
 
-完成实现后的统一入口为：
+### 3.1 宿主机准备（首次安装参考）
+
+若新虚拟机尚未安装 Docker CE，建议使用官方软件源或阿里云 Docker CE 镜像源安装 `docker-ce`、`docker-ce-cli`、`containerd.io`、`docker-buildx-plugin`、`docker-compose-plugin`，启用 `docker` 服务后按需将日常运维账号 `<user>` 加入 `docker` 组（注意：`docker` 组权限等价于主机 root，仅限本地演示/开发环境使用，生产环境慎用）。
+
+### 3.2 一键启动、检查与停止
 
 ```bash
+cd ~/Projects/ComprehensiveInformationSecurityTraining
+cp .env.example .env
+# 编辑 .env，替换 MYSQL_ROOT_PASSWORD、MYSQL_APP_PASSWORD、APP_SECRET_KEY 及 DEMO_*_PASSWORD
+# 生成随机密钥示例：openssl rand -hex 32
+
+docker compose config --quiet
 docker compose up --build -d
+docker compose ps
 ```
 
-首次启动的迁移/seed 应由 Compose 依赖关系保证先于 API 完成；任一初始化任务失败时 API 不应进入可服务状态。重复启动不得清空 MySQL 卷或重跑破坏性初始化。常用检查与停止：
+检查服务状态与健康端点：
 
 ```bash
-docker compose ps
-docker compose logs --tail=100 api frontend scheduler mysql redis migrate seed
+docker compose logs --tail=100 api scheduler frontend migrate seed
+curl -fsS http://127.0.0.1:8080/health
+curl -fsS http://127.0.0.1:8080/health/db
+curl -fsS http://127.0.0.1:8080/health/redis
+```
+
+日常停止服务：
+
+```bash
 docker compose down
 ```
 
-以上命令是目标用法，当前尚不能执行验收，因为配置文件和镜像构建定义尚不存在。
+> **注意**：严禁在日常停止或更新时使用 `docker compose down -v`，该命令会永久删除 `mysql_data` 数据卷。
 
-## 4. 安装与准备流程
+### 3.3 离线答辩隔离模式
 
-1. 通过 SSH 登录 Ubuntu VM，核对系统版本、磁盘空间及项目目录；已有目录或数据不得覆盖。
-2. 由具有 sudo 权限的操作者交互安装 Docker CE（Docker Engine 官方仓库版，不使用 Ubuntu 的 `docker.io` 包）。国内网络优先使用阿里云 Docker CE 镜像；经核对，该镜像包含 Ubuntu 26.04 对应的 `resolute` suite，并提供 `docker-ce` 29.7.x。若镜像不可用，再回退 Docker 官方源。安装 `docker-ce`、`docker-ce-cli`、`containerd.io`、`docker-buildx-plugin`、`docker-compose-plugin`，然后验证 `docker version`、`docker compose version`。当前实际安装版本为 Docker CE 29.7.2、Compose 插件 5.5.0。
+如需启用无外网内部网络与独立演示实例（端口 `127.0.0.1:18080`）：
 
-   ```bash
-   sudo apt update
-   sudo apt install -y ca-certificates curl
-   sudo install -m 0755 -d /etc/apt/keyrings
-   sudo curl -fsSL https://mirrors.aliyun.com/docker-ce/linux/ubuntu/gpg \
-     -o /etc/apt/keyrings/docker.asc
-   sudo chmod a+r /etc/apt/keyrings/docker.asc
-   # 建议核对密钥指纹与 Docker 官方文档一致
-   gpg --show-keys --with-fingerprint /etc/apt/keyrings/docker.asc
-
-   sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
-   Types: deb
-   URIs: https://mirrors.aliyun.com/docker-ce/linux/ubuntu
-   Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
-   Components: stable
-   Architectures: $(dpkg --print-architecture)
-   Signed-By: /etc/apt/keyrings/docker.asc
-   EOF
-
-   sudo apt update
-   sudo apt install -y docker-ce docker-ce-cli containerd.io \
-     docker-buildx-plugin docker-compose-plugin
-   sudo systemctl enable --now docker
-   sudo docker run hello-world
-   ```
-
-   阿里云 Docker CE 镜像只解决 apt 软件包下载，不代理 Docker Hub 镜像。若拉取基础镜像失败，可配置阿里云容器镜像加速器（通常需要阿里云账号）或其他可信镜像源，并固定镜像摘要；不要使用来源不明的公共镜像。
-3. 决定是否将 `shawn` 加入 `docker` 组。该组通常等价于主机 root 权限；若授权则需明确告知风险并重新登录生效，不应将其描述为低权限组。
-4. 将代码放入 `~/Projects/ComprehensiveInformationSecurityTraining`，确认 `.env`、缓存、结果文件的同步范围；`.env` 不能传入镜像或提交仓库。
-5. 实现并审查 Dockerfile、Compose、健康检查、迁移与前端构建，然后设置本机秘密配置。
-6. 先运行 Compose 配置校验与构建，再首次启动；在测试环境验证迁移和数据持久化后再用于演示。
-
-VM sudo 需要交互认证；不得将密码嵌入 SSH 命令、脚本、仓库或容器配置。未完成安装前，不声称 Docker Engine 或 Compose 已可用。
-
-## 5. 网络、配置与凭据
-
-- Compose 私有网络内通过服务名解析：后端连接 MySQL 主机 `mysql:3306`、Redis 主机 `redis:6379`，不得在容器内用 `localhost` 连接其他服务。
-- MySQL 和 Redis 默认不发布宿主机端口。确需本机 GUI 调试时，仅临时绑定 `127.0.0.1` 并在使用后撤销。
-- 演示环境对外仅发布必需入口，默认绑定 `127.0.0.1`；若需局域网访问，应先明确访问范围并配置防火墙与传输保护，不默认开放公网。
-- `.env` 仅保留在 VM 并加入 `.gitignore`；真实密码和密钥不写入 Dockerfile、镜像层、SQL 示例、日志或文档。生产级秘密可改用 Docker secrets。
-- MySQL root 凭据仅用于管理/初始化；API 不使用 root。MVP 采用单个库级账号 `weather_app`（官方镜像 grant ALL on 目标库），迁移与运行共用；迁移/运行账号分离、运行账号去除 DDL 权限、审计表只读是后续加固项，已在 `sql/init.sql` 注明。
-- Redis 设置认证策略和网络隔离；只接受 Compose 内可信服务访问。缓存应设置容量上限与淘汰策略，不可把敏感数据无期限存入缓存。
-- 环境变量不是专用秘密管理系统；不得分享含凭据的 `docker inspect`、Compose 展开配置或日志。
-
-## 6. 数据持久化、备份与日志
-
-- MySQL 使用命名卷（如 `mysql_data`）挂载 `/var/lib/mysql`，使用 InnoDB、utf8mb4 和 UTC。普通 `docker compose down` 保留数据；`down -v` 会删除卷，必须作为明确的破坏性操作，不用于日常重启。
-- Redis 保存可过期的服务端 Session 和可重建缓存，不保存唯一业务事实；Redis 数据丢失会使用户重新登录，但不应丢失 MySQL 中的业务记录。若未来确需持久任务状态，再单独设计 AOF/RDB、卷和恢复要求。
-- 研究数据 `data/cache`、`data/results` 不打入生产服务镜像。需要运行实验时通过受控只读挂载或单独实验环境提供，不与 MySQL 持久化卷混用。离线答辩应提供经许可检查的最小预报/标签样本和导入脚本；单靠 `data/results/pooled.json` 无法完成历史回放。
-- MySQL 备份使用 `mysqldump` 逻辑导出到 VM 受限目录，按保留策略复制到独立备份位置；定期在隔离测试数据库验证恢复。恢复不得默认覆盖已有数据。
-- 配置容器日志轮转/大小限制，禁止输出 DSN、密码、令牌或敏感请求内容。
-
-## 7. 实现前需处理的项目问题
-
-1. `backend/app/models.py`：复核 MySQL `DATETIME(6)`、主键无符号类型与 ORM 映射。
-2. `User.roles`：显式指定 `user_roles` 多用户外键关联条件。
-3. 初始 Alembic revision 应使用明确、可审查的迁移操作，不从未来变化的 ORM 模型调用 `create_all/drop_all`。
-4. 完善 Alembic 模板和运行路径，验证在线迁移与必要的离线 SQL。
-5. `seed.py` 提供幂等入口；不写入通用演示密码。
-6. 教学风险等级与官方预警信号分开表达，避免把教学阈值描述为官方预警标准。
-7. 检查 `requirements.txt` 与研究脚本依赖完整性（研究脚本使用 NumPy，但当前清单未列出），区分 API 镜像和实验运行依赖。
-8. 配置加载应在应用/迁移运行时校验；健康检查仅捕获预期错误，不泄露凭据和堆栈。
-9. 前端工程与 Redis 客户端/缓存用途尚未在仓库实现；添加 Compose 服务前先实现或明确最小可运行健康端点，不能用空壳服务伪装业务功能。
-
-## 8. 计划新增/修改文件
-
-| 文件 | 工作内容 |
-| --- | --- |
-| `Dockerfile` | 基于 `ubuntu:26.04` 的 Python 3.14.4 后端镜像、依赖安装、非 root 启动 |
-| `frontend/Dockerfile` | 前端构建和静态资源服务（前端工程确定后） |
-| `compose.yaml` | frontend、api、mysql、redis、migrate、seed 的编排 |
-| `.dockerignore` | 排除秘密、数据缓存、虚拟环境与构建杂项 |
-| `.gitignore`、`.env.example` | 忽略本机秘密并说明配置变量 |
-| `requirements.txt` | 核实 API/研究依赖边界和可安装性 |
-| `backend/app/config.py`、`db.py`、`models.py`、`seed.py` | 修复服务配置和启动问题 |
-| `backend/migrations/` | 稳定、明确的 Alembic 迁移 |
-| 前端工程配置 | 实际框架、API 地址和构建脚本确定后添加 |
-
-本文件只规划以上工作，不表示这些文件已创建。
-
-## 9. 验收顺序
-
-1. 主机：确认 Ubuntu 26.04、Docker CE/Compose 插件可用；检查磁盘与服务启动状态。
-2. 静态：Compose 配置校验、镜像构建、依赖安装、ORM mapper 加载、MySQL 方言编译、Alembic revision 检查。
-3. 首次启动：空的测试卷启动；MySQL/Redis 健康；迁移与 seed 成功后 API 和前端 healthy。
-4. 数据库：容器版本为 MySQL 8.4.x，核对 utf8mb4、UTC、表结构和最小权限账号；MySQL 不暴露不必要端口。
-5. 缓存：验证 API 可连 Redis；停止/清空 Redis 后可安全重建缓存，权威业务数据不丢失。
-6. 重复启动：运行同一条 Compose 命令，数据库数据保留、seed 幂等，不重复下载实验数据。
-7. 故障：模拟错误凭据、数据库/Redis 不健康、迁移失败；依赖服务不得错误报告成功，日志不泄露秘密。
-8. 入口与持久化：浏览器访问前端、前端调用 API；实际调用 `/health`、`/health/db`；数据库测试数据经重启仍在，备份在独立测试库恢复成功。
-
-当前上述容器端到端验收全部待执行。Docker CE 与 Compose 已安装；前端、API、MySQL、Redis 容器和业务接口尚未实现或验证，测试报告仅为未填实测结果的模板。
-
-## 10. 交付与压缩包
-
-交付压缩包应能在一台装有 Docker 的 Ubuntu VM 上按 README 启动，不需要开发者手工安装 Python 依赖或 MySQL：
-
-```text
-ComprehensiveInformationSecurityTraining/
-├── README.md              # 启动、停止、演示账号、常见故障
-├── compose.yaml
-├── Dockerfile
-├── .env.example           # 仅占位符，不含真实密码
-├── backend/
-├── frontend/
-├── docs/
-├── sql/                   # 初始化/权限模板；真实密码由环境注入
-└── data/results/          # 冻结的指标快照
+```bash
+docker compose -p raintrial-demo -f compose.yaml -f compose.defense.yaml up --build -d
 ```
 
-若答辩要求断网回放，额外纳入经许可检查的最小预报/标签样本和导入脚本，README 写明导入步骤。仅有 `pooled.json` 指标快照不能支持单日四模式回放。
+---
 
-提交前检查：
+## 4. 网络、配置与凭据安全边界
 
-- `docker compose config` 通过；`docker compose up --build -d` 后 `docker compose ps` 显示 MySQL/Redis/API/frontend 健康。
-- `/health` 与 `/health/db` 可访问；前端能完成登录、回放、指标、预警流转演示。
-- `docs/test-report-v1.md` 已填写 AT-01~06 的实测结果和证据位置。
-- 压缩包不含 `.env`、真实密码、`.venv`、`data/cache/` 全量缓存、容器卷或本机 SSH 密钥。
-- README 说明如何创建演示账号；不在文档或 seed 中写死通用密码。
+- **服务间寻址**：Compose 默认内部网络使用服务名解析，容器内后端连接 `mysql:3306` 与 `redis:6379`。
+- **端口最小化暴露**：`mysql`、`redis`、`api`、`scheduler` 均不向宿主机映射端口；仅 `frontend` 默认绑定 `127.0.0.1:8080`（隔离模式绑定 `127.0.0.1:18080`）。若从宿主机访问虚拟机，请使用 SSH 端口转发（例如 `ssh -L 18080:127.0.0.1:8080 <user>@<vm-ip>`）。
+- **凭据隔离**：真实密码与密钥仅写入部署机本地 `.env`（已被 `.gitignore` 与 `.dockerignore` 忽略），不进入 Git 仓库、镜像层、日志或文档；`APP_SECRET_KEY` 禁止在生产环境保留示例默认值。
+- **库账号说明**：当前 `api`、`migrate`、`seed` 共用 `.env` 指定的 `weather_app` 库级账号，不向业务容器传递 MySQL `root` 凭据；若需进一步加固，可将迁移账号（DDL）与运行账号（DML）分离，并回收审计表 `UPDATE/DELETE` 权限。
+
+---
+
+## 5. 数据持久化、备份恢复与日志规范
+
+- **持久化边界**：MySQL 数据持久化在命名卷 `mysql_data`；Redis 仅存放可过期的 Session 与限流/并发计数，丢失后用户需重新登录，不影响 MySQL 权威业务数据。
+- **逻辑备份与恢复**：建议定期使用 `mysqldump` 将 `weather_warning` 逻辑备份到虚拟机受限目录（避免在命令行明文暴露密码，使用 `--single-transaction`）；恢复验证应在独立空库进行，避免直接覆盖演示库。
+- **研究数据挂载**：冻结实验指标 `data/results/` 以只读方式挂载到 `api` 容器（`:ro`）；原始大体积科研缓存 `data/cache/` 不打入业务镜像。
+- **日志合规**：容器日志严禁输出数据库 DSN、用户密码、Session ID、CSRF Token 或敏感请求体。
+
+---
+
+## 6. 交付与打包检查清单
+
+向其他环境交付源码压缩包时，应确保接收方在装有 Docker 的 Ubuntu 环境按 [README.md](../README.md) 与 [用户操作说明](user-guide-v1.md) 即可构建启动，无需手工配置 Python 或本地 MySQL：
+
+1. 运行 `docker compose config --quiet` 与 `docker compose up --build -d`，确认 `migrate`、`seed` 退出码为 `0`，5 个常驻服务运行且三项 `/health*` 检查返回 `200`。
+2. 确认压缩包与 Git 历史中**不包含**：`.env`、真实密码、`.venv/`、`node_modules/`、`frontend/dist/`、`data/cache/` 大量原始缓存、容器卷数据及本机 SSH 密钥。
+3. 确认演示流程按 [用户操作与答辩演示说明](user-guide-v1.md) 可完整复现。

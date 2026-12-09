@@ -18,8 +18,8 @@
       <div class="stat-card">
         <span class="stat-icon stat-icon--blue" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
-            <path d="M4 20V9l8-5 8 5v11" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
-            <path d="M9 20v-6h6v6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+            <path d="M4 20V9l8-5 8 5v11" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M9 20v-6h6v6" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
           </svg>
         </span>
         <div>
@@ -30,8 +30,8 @@
       <div class="stat-card">
         <span class="stat-icon stat-icon--orange" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
-            <path d="M4 19V5M4 19h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-            <path d="m7 15 4-5 3 3 5-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M4 19V5M4 19h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            <path d="m7 15 4-5 3 3 5-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </span>
         <div>
@@ -42,8 +42,8 @@
       <div class="stat-card">
         <span class="stat-icon stat-icon--red" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
-            <path d="M12 3 2.8 19h18.4L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
-            <path d="M12 9v5M12 17h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            <path d="M12 3 2.8 19h18.4L12 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M12 9v5M12 17h.01" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
           </svg>
         </span>
         <div>
@@ -54,8 +54,8 @@
       <div class="stat-card">
         <span class="stat-icon stat-icon--yellow" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
-            <path d="M6 18h12M7 15a5 5 0 1 1 10 0c0 2 1 3 1 3H6s1-1 1-3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
-            <path d="M10 21h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            <path d="M6 18h12M7 15a5 5 0 1 1 10 0c0 2 1 3 1 3H6s1-1 1-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M10 21h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
           </svg>
         </span>
         <div>
@@ -76,7 +76,6 @@
         :option="mapOption"
         :height="416"
         aria-label="中国地图，九城预警分布"
-        sweep
       />
       <div class="chart-stack">
         <ChartPanel
@@ -110,17 +109,17 @@
             <tbody>
               <tr>
                 <td>F1</td>
-                <td>{{ fmt(metrics.baseline.f1) }}</td>
+                <td class="num">{{ fmt(metrics.baseline.f1) }}</td>
                 <td class="cell-accent success">{{ fmt(metrics.fusion.f1) }}（{{ signed(metrics.delta_f1) }} 点）</td>
               </tr>
               <tr>
                 <td>误报率</td>
-                <td>{{ pct(metrics.baseline.fpr) }}</td>
+                <td class="num">{{ pct(metrics.baseline.fpr) }}</td>
                 <td class="cell-accent success">{{ pct(metrics.fusion.fpr) }}</td>
               </tr>
               <tr>
                 <td>AUC</td>
-                <td>{{ fmt(metrics.baseline.auc) }}</td>
+                <td class="num">{{ fmt(metrics.baseline.auc) }}</td>
                 <td class="cell-accent">{{ fmt(metrics.fusion.auc) }}</td>
               </tr>
             </tbody>
@@ -130,7 +129,7 @@
           自举 95% 区间 [{{ signed(metrics.bootstrap_interval[0]) }}, {{ signed(metrics.bootstrap_interval[1]) }}]，
           P(提升)={{ metrics.p_improve }}。标签为 ERA5 代理标签，非站点实测。
         </p>
-        <router-link to="/metrics">查看完整指标 →</router-link>
+        <router-link class="btn btn-secondary btn-sm" to="/metrics">查看完整指标 →</router-link>
       </div>
 
       <ChartPanel
@@ -166,7 +165,7 @@
           <tbody>
             <tr v-for="w in warnings" :key="w.public_id">
               <td class="cell-primary">{{ w.title }}</td>
-              <td>{{ cityName(w.city_code) }}</td>
+              <td>{{ w.city_name || cityName(w.city_code) }}</td>
               <td><StatusBadge :value="w.status" size="sm" dot /></td>
               <td>
                 <router-link class="btn btn-ghost btn-sm" :to="'/warnings/' + w.public_id">查看</router-link>

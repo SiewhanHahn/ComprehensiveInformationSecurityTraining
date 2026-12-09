@@ -230,12 +230,42 @@ class WarningResult(Base):
     )
 
 
+class HazardAssessment(Base):
+    """非暴雨重点灾种研判评估快照，供台风/雪灾/雷电等生成正式预警并追溯。"""
+
+    __tablename__ = "hazard_assessments"
+
+    id: Mapped[int] = mapped_column(BIGINT(unsigned=True), primary_key=True, autoincrement=True)
+    hazard_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    city_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    city_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    valid_date: Mapped[date] = mapped_column(Date, nullable=False)
+    indicator_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    indicator_unit: Mapped[str] = mapped_column(String(16), nullable=False)
+    indicator_value: Mapped[Decimal] = mapped_column(Numeric(10, 3), nullable=False)
+    risk_level: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    threshold_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_by: Mapped[int] = mapped_column(BIGINT(unsigned=True), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DATETIME(fsp=6), nullable=False, default=_utcnow, server_default=text("CURRENT_TIMESTAMP(6)")
+    )
+
+    __table_args__ = (Index("idx_hazard_assessments_type_date", "hazard_type", "valid_date"),)
+
+
 class Warning(Base, TimestampMixin):
     __tablename__ = "warnings"
 
     id: Mapped[int] = mapped_column(BIGINT(unsigned=True), primary_key=True, autoincrement=True)
     public_id: Mapped[str] = mapped_column(String(26), unique=True, nullable=False)
-    warning_result_id: Mapped[int] = mapped_column(BIGINT(unsigned=True), ForeignKey("warning_results.id"), nullable=False)
+    warning_result_id: Mapped[int | None] = mapped_column(
+        BIGINT(unsigned=True), ForeignKey("warning_results.id"), nullable=True
+    )
+    hazard_assessment_id: Mapped[int | None] = mapped_column(
+        BIGINT(unsigned=True), ForeignKey("hazard_assessments.id"), nullable=True
+    )
     hazard_type: Mapped[str] = mapped_column(String(32), nullable=False, default="RAINSTORM", server_default=text("'RAINSTORM'"))
     created_by: Mapped[int] = mapped_column(BIGINT(unsigned=True), ForeignKey("users.id"), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -251,11 +281,19 @@ class Warning(Base, TimestampMixin):
     published_by: Mapped[int | None] = mapped_column(BIGINT(unsigned=True), ForeignKey("users.id"), nullable=True)
     withdrawn_by: Mapped[int | None] = mapped_column(BIGINT(unsigned=True), ForeignKey("users.id"), nullable=True)
 
-    # 定时扫描按发布窗口取数（迁移 0005 补建）
-    __table_args__ = (Index("idx_warnings_published_at", "published_at"),)
+    # 定时扫描按发布窗口取数（迁移 0005 补建），按灾种筛选索引（迁移 0007 补建）
+    __table_args__ = (
+        Index("idx_warnings_published_at", "published_at"),
+        Index("idx_warnings_hazard_type", "hazard_type"),
+    )
 
-    warning_result: Mapped["WarningResult"] = relationship(
+    warning_result: Mapped["WarningResult | None"] = relationship(
         primaryjoin="Warning.warning_result_id == WarningResult.id",
+        viewonly=True,
+        lazy="selectin",
+    )
+    hazard_assessment: Mapped["HazardAssessment | None"] = relationship(
+        primaryjoin="Warning.hazard_assessment_id == HazardAssessment.id",
         viewonly=True,
         lazy="selectin",
     )

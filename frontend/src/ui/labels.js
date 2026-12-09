@@ -12,7 +12,8 @@ export const WARNING_STATUS = {
 export const RISK_LEVEL = {
   BLUE: meta('蓝色（低）', 'blue'),
   YELLOW: meta('黄色（中）', 'yellow'),
-  ORANGE: meta('橙色（高）', 'orange')
+  ORANGE: meta('橙色（高）', 'orange'),
+  RED: meta('红色（极高）', 'danger')
 }
 
 export const FEEDBACK_STATUS = {
@@ -28,6 +29,10 @@ export const TASK_STATUS = {
 }
 
 export const AUDIT_ACTION = {
+  REPLAY_TRIAL: meta('外部降水试算', 'info'),
+  HAZARD_TRIAL: meta('重点灾种试算', 'info'),
+  HAZARD_ASSESSMENT_CREATE: meta('保存灾种研判', 'info'),
+  HAZARD_PREDICT: meta('基本灾种预测', 'info'),
   LOGIN_SUCCESS: meta('登录成功', 'success'),
   LOGIN_FAILED: meta('登录失败', 'danger'),
   LOGOUT: meta('退出登录', 'neutral'),
@@ -69,6 +74,9 @@ export const ROLE_LABELS = {
 export const RESOURCE_TYPE = {
   auth: meta('认证', 'neutral'),
   warning: meta('预警', 'info'),
+  hazard: meta('灾种', 'info'),
+  hazard_assessment: meta('灾种研判', 'purple'),
+  replay: meta('回放试算', 'blue'),
   subscription: meta('订阅', 'purple'),
   notification: meta('通知', 'blue'),
   response_task: meta('响应任务', 'orange'),
@@ -100,12 +108,12 @@ export const DATA_STATUS = {
 export const HAZARD_TYPE = {
   RAINSTORM: '暴雨',
   TYPHOON: '台风',
-  HEATWAVE: '高温',
-  DROUGHT: '干旱',
+  SNOWSTORM: '雪灾',
   THUNDERSTORM: '雷电',
-  FOG: '大雾',
-  FLASH_FLOOD: '山洪',
-  URBAN_WATERLOGGING: '城市内涝'
+  DROUGHT: '干旱',
+  HEATWAVE: '高温',
+  COLD_WAVE: '低温',
+  HAIL_WIND: '风雹'
 }
 
 export const MODEL_LABELS = {

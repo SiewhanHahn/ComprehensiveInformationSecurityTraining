@@ -1,11 +1,11 @@
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .cities import ALL_CITIES, CITIES
 from .deps import ROLE_ADMIN, ROLE_ANALYST, ROLE_REVIEWER, ROLE_VIEWER
-from .hazards import ALL_HAZARDS, HAZARDS
+from .hazards import ALL_HAZARDS, HAZARDS, KEY_HAZARD_CODES
 
 
 # ---- auth ----
@@ -155,17 +155,152 @@ class ExperimentDetail(BaseModel):
     label_note: str
 
 
+class AblationConfusion(BaseModel):
+    tp: int
+    fp: int
+    fn: int
+    tn: int
+
+
+class AblationMetricDetail(BaseModel):
+    precision: float
+    recall: float
+    fpr: float
+    f1: float
+    auc: float
+    pr_auc: float
+    confusion: AblationConfusion
+
+
+class AblationBootstrap(BaseModel):
+    delta_f1_points_mean: float | None = None
+    ci95_low: float | None = None
+    ci95_high: float | None = None
+    prob_improve: float | None = None
+    n_effective: int = 0
+    note: str | None = None
+
+
+class AblationMethodItem(BaseModel):
+    id: str
+    name: str
+    category: Literal["single", "fusion"]
+    decision_rule: str
+    val_f1: float
+    test: AblationMetricDetail
+    delta_f1_vs_baseline: float
+    bootstrap_vs_baseline: AblationBootstrap | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class AblationSiteItem(BaseModel):
+    city: str
+    n: int
+    positives: int
+    baseline_f1: float
+    fusion_mean_f1: float
+    val_best_fusion_f1: float
+    delta_f1_points: float
+
+
+class AblationSeasonItem(BaseModel):
+    season: str
+    n: int
+    positives: int
+    baseline_f1: float
+    fusion_mean_f1: float
+    delta_f1_points: float
+
+
+class AblationThresholdBlock(BaseModel):
+    threshold_mm_24h: float
+    label: str
+    train_n: int
+    train_positives: int
+    val_n: int
+    val_positives: int
+    test_n: int
+    test_positives: int
+    val_selected_best_single: str
+    val_selected_best_fusion: str
+    methods: list[AblationMethodItem]
+    per_site: list[AblationSiteItem]
+    seasonal: list[AblationSeasonItem]
+
+
+class NegativeResultItem(BaseModel):
+    id: str
+    title: str
+    finding: str
+    metric_evidence: str
+    takeaway: str
+
+
+class AblationSummaryOut(BaseModel):
+    period: dict[str, str]
+    split: dict[str, list[str]]
+    sites: list[str]
+    models: list[str]
+    baseline_protocol: str
+    cohort_note: str
+    label_note: str
+    thresholds: list[AblationThresholdBlock]
+    negative_results: list[NegativeResultItem]
+
+
+# ---- multi-hazard assessments ----
+class HazardAssessmentCreate(BaseModel):
+    case_id: str | None = Field(default=None, max_length=64)
+    city_code: str | None = Field(default=None, max_length=32)
+    city_name: str | None = Field(default=None, max_length=64)
+    valid_date: date | None = None
+    threshold_code: str = Field(max_length=32)
+    indicator_value: float | None = None
+    source_mode: str | None = Field(default=None, max_length=32)
+    auxiliary: dict[str, Any] | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+class HazardAssessmentOut(BaseModel):
+    id: int
+    hazard_type: str
+    city_code: str
+    city_name: str
+    valid_date: date
+    indicator_name: str
+    indicator_unit: str
+    indicator_value: float
+    risk_level: str | None
+    threshold_code: str
+    source_mode: str
+    payload_json: dict[str, Any]
+    created_at: datetime
+
+
 # ---- warnings ----
 class WarningCreate(BaseModel):
-    city_code: str
-    valid_date: date
-    threshold_code: str
+    hazard_type: str = "RAINSTORM"
+    city_code: str | None = None
+    valid_date: date | None = None
+    threshold_code: str | None = None
+    hazard_assessment_id: int | None = None
     title: str = Field(max_length=200)
     area_text: str = Field(max_length=500)
     impact_text: str | None = Field(default=None, max_length=2000)
     # 列是 TEXT（65,535 字节）。中文按 utf8mb4 占 3 字节，20,000 字符留有余量；
     # 不设上限时超长输入要到 flush 才触发 MySQL 1406，变成 500 而不是 422
     reasoning_text: str = Field(max_length=20000)
+
+    @model_validator(mode="after")
+    def _validate_source_binding(self) -> "WarningCreate":
+        if self.hazard_type not in KEY_HAZARD_CODES:
+            raise ValueError("仅支持重点灾种生成正式预警")
+        if self.hazard_assessment_id is None:
+            if self.hazard_type != "RAINSTORM":
+                raise ValueError("非暴雨重点灾种必须提供 hazard_assessment_id")
+            if not self.city_code or self.valid_date is None or not self.threshold_code:
+                raise ValueError("暴雨预警必须提供 city_code、valid_date 与 threshold_code")
+        return self
 
     @field_validator("title", "area_text", "reasoning_text")
     @classmethod
@@ -253,15 +388,20 @@ class FeedbackRequest(BaseModel):
 class WarningOut(BaseModel):
     public_id: str
     hazard_type: str
+    hazard_assessment_id: int | None = None
     status: str
     title: str
     area_text: str
     impact_text: str | None
     reasoning_text: str
     city_code: str
+    city_name: str | None = None
     valid_date: date
     risk_level: str | None
     fused_mm: float
+    indicator_name: str | None = None
+    indicator_unit: str | None = None
+    indicator_value: float | None = None
     version_no: int
     created_by: str
     submitted_at: datetime | None
@@ -276,6 +416,7 @@ class WarningDetailOut(WarningOut):
     proxy_label_mm: float | None
     dataset_version: str | None
     models: list[ModelValue]
+    assessment: HazardAssessmentOut | None = None
 
 
 class ReviewOut(BaseModel):

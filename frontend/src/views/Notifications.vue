@@ -9,7 +9,7 @@
       </div>
       <div class="page-actions">
         <button
-          class="btn btn-ghost btn-sm"
+          class="btn btn-secondary btn-sm"
           type="button"
           :disabled="busy || !unread"
           @click="readAll"
@@ -40,7 +40,7 @@
             <h3 class="card-title">我的通知</h3>
             <p class="card-subtitle">按时间倒序 · 时间按北京时间显示</p>
           </div>
-          <div class="segmented" role="group" aria-label="通知筛选">
+          <div class="segmented" role="group" aria-label="通知筛选" style="margin-left: auto">
             <button
               type="button"
               class="segmented-item"
@@ -108,7 +108,7 @@
                 </router-link>
                 <button
                   v-if="!n.read_at"
-                  class="btn btn-ghost btn-sm"
+                  class="btn btn-secondary btn-sm"
                   type="button"
                   :disabled="busy"
                   @click="markRead(n)"
@@ -162,7 +162,7 @@
         </form>
 
         <p class="field-hint" style="margin-top: 12px">
-          当前仅暴雨已接入数据，其余灾种暂无预警产生。
+          暴雨、台风、雪灾、雷电 4 类重点灾种支持正式预警发布与站内通知；其余 4 类为基本预测灾种。
         </p>
 
         <EmptyState
@@ -397,13 +397,14 @@ onMounted(async () => {
 .notif-item {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-secondary);
 }
 
 .notif-item.is-unread {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 1px rgba(53, 201, 230, 0.12);
+  background: var(--bg-surface);
+  border-color: var(--info-border);
+  border-left: 3px solid var(--color-primary);
 }
 
 .notif-top {
@@ -413,29 +414,28 @@ onMounted(async () => {
 }
 
 .notif-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--color-primary);
-  box-shadow: 0 0 8px var(--color-primary);
 }
 
 .notif-time {
   margin-left: auto;
-  font-size: 12px;
-  color: var(--color-text-faint);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
 }
 
 .notif-title {
   margin: var(--space-2) 0 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-text);
 }
 
 .notif-body {
   margin: var(--space-1) 0 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--color-text-secondary);
 }
 
@@ -458,44 +458,38 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 4px 6px 4px 4px;
+  padding: 4px 6px 4px 8px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
-  background: var(--color-surface-soft);
+  background: var(--bg-surface-secondary);
 }
 
 .sub-remove {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
   border: none;
+  border-radius: 50%;
   background: transparent;
-  color: var(--color-text-faint);
+  color: var(--color-text-muted);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
-  padding: 0 4px;
+  padding: 0;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .sub-remove:hover:not(:disabled) {
+  background: var(--danger-bg);
   color: var(--danger);
 }
 
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-
-.segmented-item {
-  border: none;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  padding: 6px 12px;
-  cursor: pointer;
-}
-
-.segmented-item.is-active {
-  background: var(--color-surface-soft);
-  color: var(--color-primary);
+@media (pointer: coarse) {
+  .sub-remove {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 </style>

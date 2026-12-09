@@ -14,7 +14,7 @@
       </span>
       <span class="stepper-body">
         <span class="stepper-title">{{ stage.label }}</span>
-        <span v-if="stage.time" class="stepper-meta">{{ stage.time }}</span>
+        <span v-if="stage.time" class="stepper-meta mono">{{ stage.time }}</span>
         <span v-if="stage.role" class="stepper-meta">{{ stage.role }}</span>
         <span v-if="stage.note" class="stepper-note">{{ stage.note }}</span>
       </span>
@@ -54,8 +54,8 @@ defineProps({
   content: "";
   position: absolute;
   top: 14px;
-  left: calc(50% + 14px);
-  width: calc(100% - 28px);
+  left: calc(50% + 16px);
+  width: calc(100% - 32px);
   height: 2px;
   background: var(--color-border);
   border-radius: 2px;
@@ -70,34 +70,35 @@ defineProps({
   z-index: 1;
   width: 28px;
   height: 28px;
-  border-radius: 2px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
-  background: var(--color-surface-soft);
-  color: var(--color-text-faint);
+  font-variant-numeric: tabular-nums;
+  background: var(--bg-surface-secondary);
+  color: var(--color-text-muted);
   border: 1px solid var(--color-border);
   transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .stepper-marker svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 .stepper-item.is-done .stepper-marker {
   background: var(--success);
   border-color: var(--success);
-  color: #04121f;
+  color: #FFFFFF;
 }
 
 .stepper-item.is-current .stepper-marker {
-  background: var(--info-bg);
+  background: var(--color-primary-soft);
   border-color: var(--color-primary);
   color: var(--color-primary);
-  box-shadow: 0 0 0 4px rgba(53, 201, 230, 0.18);
+  box-shadow: 0 0 0 4px var(--focus-ring);
 }
 
 .stepper-body {
@@ -105,11 +106,12 @@ defineProps({
   flex-direction: column;
   align-items: center;
   min-width: 0;
-  padding-top: 4px;
+  padding-top: 2px;
+  gap: 2px;
 }
 
 .stepper-title {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-text-secondary);
 }
@@ -120,35 +122,35 @@ defineProps({
 }
 
 .stepper-meta {
-  font-size: 11px;
-  color: var(--color-text-faint);
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
   white-space: nowrap;
 }
 
 .stepper-note {
-  font-size: 11px;
-  color: var(--color-text-muted);
+  font-size: 0.71875rem;
+  color: var(--color-text-secondary);
   white-space: normal;
 }
 
 .stepper--compact .stepper-item {
-  min-width: 92px;
+  min-width: 96px;
 }
 
 .stepper--compact .stepper-marker {
   width: 24px;
   height: 24px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .stepper--compact .stepper-item:not(:last-child)::after {
   top: 12px;
-  left: calc(50% + 12px);
-  width: calc(100% - 24px);
+  left: calc(50% + 14px);
+  width: calc(100% - 28px);
 }
 
 .stepper--compact .stepper-title {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 @media (max-width: 720px) {

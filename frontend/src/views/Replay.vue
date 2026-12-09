@@ -5,6 +5,9 @@
         <h2 class="page-title">历史回放</h2>
         <span class="page-subtitle">固定 24 小时提前量 · 四模式与等权融合</span>
       </div>
+      <div class="page-actions">
+        <router-link class="btn btn-secondary btn-sm" to="/hazards">前往多灾种工作台 →</router-link>
+      </div>
     </div>
 
     <div class="card">
@@ -64,7 +67,7 @@
 
         <ClosedLoopStepper :stages="replayStages" compact />
 
-        <div class="chart-grid" style="margin-top: 12px">
+        <div class="chart-grid" style="margin-top: 16px">
           <ChartPanel
             title="四模式降水"
             :subtitle="`${result.city.name} · ${result.valid_date} · 24h`"
@@ -90,19 +93,19 @@
             <tbody>
               <tr v-for="m in result.models" :key="m.model">
                 <td class="cell-primary">{{ m.model }}</td>
-                <td>{{ m.precipitation_mm == null ? '缺测' : m.precipitation_mm }}</td>
+                <td class="num">{{ m.precipitation_mm == null ? '缺测' : m.precipitation_mm }}</td>
               </tr>
               <tr>
                 <td class="cell-primary">等权融合</td>
-                <td class="cell-accent">{{ result.fused_mm == null ? '数据不完整' : result.fused_mm }}</td>
+                <td class="cell-accent num">{{ result.fused_mm == null ? '数据不完整' : result.fused_mm }}</td>
               </tr>
               <tr>
                 <td class="cell-primary">ECMWF 基线</td>
-                <td>{{ result.baseline_mm ?? '—' }}</td>
+                <td class="num">{{ result.baseline_mm ?? '—' }}</td>
               </tr>
               <tr>
                 <td class="cell-primary">ERA5 代理标签</td>
-                <td>{{ result.proxy_label_mm ?? '—' }} <span class="muted">（再分析，非站点实测）</span></td>
+                <td class="num">{{ result.proxy_label_mm ?? '—' }} <span class="muted">（再分析，非站点实测）</span></td>
               </tr>
               <tr>
                 <td class="cell-primary">教学风险等级</td>
@@ -113,15 +116,17 @@
         </div>
 
         <p class="muted" style="margin-top: 12px">
-          缺任一模式时显示 PARTIAL，不生成正式预警；教学风险等级不代表国家气象台官方预警信号。
+          同一城市、同一 UTC 日、提前 24 小时：
+          <template v-if="result.fused_mm != null">({{ result.models.map(m => m.precipitation_mm).join(' + ') }}) ÷ 4 = {{ result.fused_mm }} mm。</template>
+          ERA5 只用于事后核验，不是第五路输入。缺任一模式时显示 PARTIAL，不生成正式预警；教学风险等级不代表国家气象台官方预警信号。
         </p>
 
         <div
           v-if="auth.hasAnyRole('ANALYST', 'ADMIN') && result.data_status === 'COMPLETE' && result.risk_level"
-          style="margin-top: 12px"
+          style="margin-top: 14px"
         >
           <router-link
-            class="btn btn-secondary btn-sm"
+            class="btn btn-primary btn-sm"
             :to="{
               path: '/warnings',
               query: { city: result.city.code, date: result.valid_date, threshold: result.threshold?.code || threshold }
@@ -132,6 +137,7 @@
         </div>
       </div>
     </Transition>
+    <ReplayTrial v-if="auth.hasAnyRole('ANALYST', 'ADMIN')" />
   </div>
 </template>
 
@@ -142,6 +148,7 @@ import { auth } from '../auth'
 import StatusBadge from '../components/StatusBadge.vue'
 import ClosedLoopStepper from '../components/ClosedLoopStepper.vue'
 import ChartPanel from '../components/ChartPanel.vue'
+import ReplayTrial from '../components/ReplayTrial.vue'
 import { modelBar, modelRadar } from '../charts/options'
 
 const cities = ref([])

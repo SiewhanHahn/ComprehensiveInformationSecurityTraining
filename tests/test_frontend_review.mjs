@@ -71,6 +71,7 @@ test('WarningDetail.vue does not crash when taskError is set and currentTask is 
         canActOnTask: false,
         taskNote: '',
         taskBusy: null,
+        withdrawOpen: false,
         feedbacks: [],
         stages: [],
         modelBarOption: {},
@@ -363,6 +364,7 @@ test('Replay.vue hides draft link without risk_level & uses result threshold; Wa
     })
     app.component('router-link', { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' })
     app.component('StatusBadge', stub)
+    app.component('ReplayTrial', stub)
     app.component('ClosedLoopStepper', stub)
     app.component('ChartPanel', stub)
     return app
@@ -836,6 +838,419 @@ test('Users.vue reuses shared roleLabel so VIEWER displays 查看用户', async 
     const html = await renderToString(app)
     assert.match(html, /查看用户/)
     assert.doesNotMatch(html, /查看员/)
+  } finally {
+    scope.stop()
+  }
+})
+
+
+test('metrics presents dated archive provenance and actual false-alarm/miss counts', async () => {
+  const render = compileVueTemplate('src/views/Metrics.vue')
+  const pooled = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/results/pooled.json'), 'utf8'))
+  for (const exp of pooled) {
+    const bundle = key => ({ ...exp.pooled[key], ...exp.pooled[key].confusion })
+    const detail = { ...exp, version: 'test', n: exp.pooled.n, threshold_mm: exp.threshold_mm_24h,
+      bootstrap_interval: [0, 1], baseline: bundle('baseline'), fusion: bundle('fusion') }
+    const app = vueRuntime.createSSRApp({ render, data: () => ({ detail, experiments: [], error: '', loading: false, loadDetail() {}, radarOption: null, version: 'test', ablation: null, currentAblation: null, ablationError: '', selectedAblationThreshold: 10 }) })
+    app.component('ChartPanel', { template: '<div />' })
+    const html = await renderToString(app)
+    for (const label of ['2024-02-01', '2026-09-30', '未记录', 'Open-Meteo', '误报次数', '漏报次数']) assert.ok(html.includes(label), label)
+    for (const k of ['fp', 'fn']) for (const b of ['baseline', 'fusion']) assert.ok(html.includes(`>${detail[b][k]}</td>`))
+    if (detail.threshold_mm === 25) assert.ok(html.includes('召回率下降'))
+  }
+})
+
+
+test('trial fixtures and file controls keep external samples separate and drop stale responses', async () => {
+  const dir = path.join(FRONTEND, 'public/trial')
+  const fixture = name => JSON.parse(fs.readFileSync(path.join(dir, name + '.json'), 'utf8'))
+  const data = fixture('nanjing'), source = fixture('nanjing-source')
+  assert.equal(data.rows.length, 7)
+  for (const [i, row] of data.rows.entries()) {
+    assert.equal(row.city, '南京'); assert.equal(row.valid_date, `2026-10-0${i + 1}`)
+    assert.equal(row.reference_type, 'ERA5_PROXY'); assert.equal(Object.keys(row.models).length, 4)
+  }
+  assert.equal(source.hours_per_day, 24); assert.equal(source.queries.length, 2); assert.ok(source.retrieved_at_utc)
+  assert.equal(fixture('missing-model').rows[0].models.gem_global, undefined)
+  assert.equal(fixture('template').rows.length, 1)
+  const payload = new TextEncoder().encode(JSON.stringify(data)).buffer
+  let complete
+  const { exposed: s, scope } = instantiateSetupScript('src/components/ReplayTrial.vue', { '../api': { apiFetch(url, options) {
+    assert.equal(url, '/replay/trial?threshold_code=HEAVY'); assert.equal(options.method, 'POST'); assert.equal(options.body, payload)
+    return new Promise(r => { complete = r })
+  } } })
+  try {
+    s.selectFile({ size: 300000 }); assert.ok(s.error.value); assert.equal(s.file.value, null)
+    s.selectFile({ size: payload.byteLength, arrayBuffer: async () => payload })
+    const pending = s.run(); await Promise.resolve(); assert.ok(s.busy.value)
+    s.selectFile(null); complete({ rows: data.rows }); await pending
+    assert.equal(s.result.value, null); assert.equal(s.busy.value, false)
+  } finally { scope.stop() }
+})
+
+test('ui/appearance.js is SSR-safe and cycles auto -> light -> dark', async () => {
+  const { appearance, appearanceModeLabel, cycleAppearanceMode, initAppearance, setAppearanceMode } =
+    await import('../frontend/src/ui/appearance.js')
+  initAppearance()
+  assert.equal(appearance.mode, 'auto')
+  assert.equal(appearanceModeLabel('auto'), '自动')
+  assert.equal(cycleAppearanceMode(), 'light')
+  assert.equal(appearance.isDark, false)
+  assert.equal(appearanceModeLabel('light'), '浅色')
+  assert.equal(cycleAppearanceMode(), 'dark')
+  assert.equal(appearance.isDark, true)
+  assert.equal(appearanceModeLabel('dark'), '深色')
+  assert.equal(cycleAppearanceMode(), 'auto')
+  setAppearanceMode('auto')
+})
+
+test('charts/theme.js produces distinct Light and Dark Apple HIG palettes', async () => {
+  const { getChartTheme, getSignalColors, getStatusColors } = await import('../frontend/src/charts/theme.js')
+  const light = getChartTheme(false, false)
+  const dark = getChartTheme(true, false)
+  assert.equal(light.isDark, false)
+  assert.equal(dark.isDark, true)
+  assert.notEqual(light.text, dark.text)
+  assert.notEqual(light.mapArea, dark.mapArea)
+  assert.equal(getSignalColors(light).BLUE, light.blue)
+  assert.equal(getStatusColors(dark).PUBLISHED, dark.green)
+})
+
+test('Metrics.vue renders multi-algorithm ablation comparison, negative results, and threshold switching', async () => {
+  const render = compileVueTemplate('src/views/Metrics.vue')
+  const ablationData = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/results/ablation_summary.json'), 'utf8'))
+  const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Metrics.vue', {
+    '../api': {
+      apiFetch: async (url) => {
+        if (url === '/metrics/experiments') return [{ version: '10mm', threshold_mm: 10, test_years: ['2026'], n: 2403, positives: 406, delta_f1: 4.38 }]
+        if (url === '/metrics/experiments/10mm') {
+          return {
+            version: '10mm',
+            threshold_mm: 10,
+            test_years: ['2026'],
+            sites: ['武汉'],
+            n: 2403,
+            positives: 406,
+            baseline: { precision: 0.7105, recall: 0.7857, fpr: 0.0651, f1: 0.7462, auc: 0.9586, tp: 319, fp: 130, fn: 87, tn: 1867 },
+            fusion: { precision: 0.762, recall: 0.8202, fpr: 0.0521, f1: 0.79, auc: 0.972, tp: 333, fp: 104, fn: 73, tn: 1893 },
+            delta_f1: 4.38,
+            bootstrap_interval: [1.57, 7.29],
+            p_improve: 0.998,
+            label_note: 'ERA5 proxy',
+          }
+        }
+        if (url === '/metrics/ablation') return ablationData
+        return {}
+      },
+    },
+    '../charts/options': { baselineRadar: () => ({}) },
+  })
+  try {
+    await Promise.all(mountedHooks.map((fn) => fn()))
+    assert.equal(exposed.currentAblation.value.methods.length, 9)
+
+    const stub = { template: '<div><slot /></div>' }
+    const app = vueRuntime.createSSRApp({ setup: () => ({ ...exposed }), render })
+    app.component('ChartPanel', stub)
+    const html10 = await renderToString(app)
+    assert.match(html10, /多算法消融对比/)
+    assert.match(html10, /已验证负结果对照/)
+    assert.match(html10, /Logistic Stacking/)
+    assert.match(html10, /0\.7900/)
+    assert.match(html10, /负结果 3/)
+
+    exposed.selectedAblationThreshold.value = 25
+    await vueRuntime.nextTick()
+    assert.equal(exposed.currentAblation.value.threshold_mm_24h, 25)
+    assert.equal(exposed.currentAblation.value.test_positives, 124)
+
+    exposed.selectedAblationThreshold.value = 50
+    await vueRuntime.nextTick()
+    const html50 = await renderToString(app)
+    assert.match(html50, /50mm\/24h 为暴雨级探索阈值/)
+  } finally {
+    scope.stop()
+  }
+})
+
+test('ui/labels.js aligns 8 teacher-mandated hazards, RED level, and new audit labels', async () => {
+  const { HAZARD_TYPE, RISK_LEVEL, AUDIT_ACTION, RESOURCE_TYPE } = await import('../frontend/src/ui/labels.js')
+  assert.deepEqual(
+    Object.keys(HAZARD_TYPE).sort(),
+    ['COLD_WAVE', 'DROUGHT', 'HAIL_WIND', 'HEATWAVE', 'RAINSTORM', 'SNOWSTORM', 'THUNDERSTORM', 'TYPHOON'],
+  )
+  assert.equal(HAZARD_TYPE.SNOWSTORM, '雪灾')
+  assert.equal(HAZARD_TYPE.COLD_WAVE, '低温')
+  assert.equal(HAZARD_TYPE.HAIL_WIND, '风雹')
+  assert.equal(RISK_LEVEL.RED?.label, '红色（极高）')
+  assert.equal(AUDIT_ACTION.HAZARD_TRIAL?.label, '重点灾种试算')
+  assert.equal(AUDIT_ACTION.HAZARD_ASSESSMENT_CREATE?.label, '保存灾种研判')
+  assert.equal(AUDIT_ACTION.HAZARD_PREDICT?.label, '基本灾种预测')
+  assert.equal(RESOURCE_TYPE.hazard?.label, '灾种')
+  assert.equal(RESOURCE_TYPE.hazard_assessment?.label, '灾种研判')
+})
+
+test('Hazards.vue renders 4 key + 4 basic workbench without legacy framework copy and enforces VIEWER readonly', async () => {
+  const render = compileVueTemplate('src/views/Hazards.vue')
+  const sampleHazards = {
+    summary: { total: 8, implemented: 4, key: 4, basic: 4 },
+    hazards: [
+      {
+        code: 'RAINSTORM',
+        name: '暴雨',
+        tier: 'KEY',
+        status: 'IMPLEMENTED',
+        indicator: '24 小时累计降水',
+        unit: 'mm',
+        thresholds: [{ code: 'HEAVY', label: '大雨', value: 25, level: 'YELLOW' }],
+        data_sources: ['Open-Meteo'],
+        judgement: '四模式融合',
+        note: '重点',
+      },
+      {
+        code: 'TYPHOON',
+        name: '台风',
+        tier: 'KEY',
+        status: 'IMPLEMENTED',
+        indicator: '10 米最大风速',
+        unit: 'm/s',
+        thresholds: [{ code: 'YELLOW', label: '强热带风暴', value: 24.5, level: 'YELLOW' }],
+        data_sources: ['ERA5'],
+        judgement: '风速分级',
+        note: '重点',
+      },
+      {
+        code: 'HEATWAVE',
+        name: '高温',
+        tier: 'BASIC',
+        status: 'BASIC',
+        indicator: '日最高气温',
+        unit: '°C',
+        thresholds: [{ code: 'YELLOW', label: '高温', value: 35, level: 'YELLOW' }],
+        data_sources: ['观测'],
+        judgement: '温度分级',
+        note: '基本',
+      },
+    ],
+  }
+  const authObj = vueRuntime.reactive({
+    user: { username: 'viewer_demo', roles: ['VIEWER'] },
+    hasRole: (r) => authObj.user.roles.includes(r),
+    hasAnyRole: (...roles) => roles.some((r) => authObj.user.roles.includes(r)),
+  })
+  const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Hazards.vue', {
+    'vue-router': { useRouter: () => ({ push: () => {} }) },
+    '../auth': { auth: authObj },
+    '../api': {
+      apiFetch: async (url) => {
+        if (url === '/hazards') return sampleHazards
+        if (url.endsWith('/cases')) {
+          return {
+            hazard_type: 'TYPHOON',
+            cases: [
+              {
+                case_id: 'TYPHOON-HAIKOU',
+                city_name: '海口',
+                valid_date: '2024-09-06',
+                indicator_value: 29.73,
+                indicator_unit: 'm/s',
+                risk_level: 'YELLOW',
+                suggested_threshold_code: 'YELLOW',
+                event_note: '摩羯台风',
+                auxiliary: { gust_max_ms: 42.5 },
+              },
+            ],
+          }
+        }
+        if (url.endsWith('/presets')) {
+          return {
+            hazard_type: 'HEATWAVE',
+            hazard_name: '高温',
+            indicator_name: '日最高气温',
+            indicator_unit: '°C',
+            fields: [{ name: 'max_temp_c', label: '日最高气温', unit: '°C', required: true, min: -50, max: 60, step: 0.1, hint: '高温≥35' }],
+            presets: [{ key: 'BOUNDARY', label: '临界触发', summary: '35.0°C', inputs: { max_temp_c: 35.0 } }],
+          }
+        }
+        return {}
+      },
+    },
+  })
+  try {
+    await Promise.all(mountedHooks.map((fn) => fn()))
+    const stub = { template: '<div><slot /></div>' }
+    const renderHtml = () => {
+      const app = vueRuntime.createSSRApp({ setup: () => ({ ...exposed }), render })
+      app.component('StatusBadge', stub)
+      app.component('EmptyState', stub)
+      app.component('TableSkeleton', stub)
+      return renderToString(app)
+    }
+
+    const viewerKeyHtml = await renderHtml()
+    assert.match(viewerKeyHtml, /4 类重点闭环 · 4 类基本预测/)
+    assert.match(viewerKeyHtml, /海口/)
+    assert.doesNotMatch(viewerKeyHtml, /扩展框架/)
+    assert.doesNotMatch(viewerKeyHtml, /保存研判并建预警/)
+
+    authObj.user = { username: 'analyst_demo', roles: ['ANALYST'] }
+    await vueRuntime.nextTick()
+    const analystKeyHtml = await renderHtml()
+    assert.match(analystKeyHtml, /保存研判并建预警/)
+    assert.match(analystKeyHtml, /运行试算/)
+
+    exposed.activeSection.value = 'basic'
+    await vueRuntime.nextTick()
+    const analystBasicHtml = await renderHtml()
+    assert.match(analystBasicHtml, /运行在线预测/)
+    assert.match(analystBasicHtml, /临界触发/)
+  } finally {
+    scope.stop()
+  }
+})
+
+test('Warnings.vue filters by hazard_type, renders dynamic units, and supports assessment_id draft creation', async () => {
+  const render = compileVueTemplate('src/views/Warnings.vue')
+  const apiCalls = []
+  const routeMock = vueRuntime.reactive({
+    query: { hazard_type: 'TYPHOON', assessment_id: '7' },
+  })
+  const authObj = vueRuntime.reactive({
+    user: { username: 'analyst_demo', roles: ['ANALYST'] },
+    hasRole: (r) => authObj.user.roles.includes(r),
+    hasAnyRole: (...roles) => roles.some((r) => authObj.user.roles.includes(r)),
+  })
+  const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Warnings.vue', {
+    'vue-router': { useRoute: () => routeMock, useRouter: () => ({ push: () => {}, replace: () => {} }) },
+    '../auth': { auth: authObj },
+    '../api': {
+      apiFetch: async (url) => {
+        apiCalls.push(url)
+        if (url === '/hazards/assessments/7') {
+          return {
+            id: 7,
+            hazard_type: 'TYPHOON',
+            city_code: 'EXT_HAIKOU',
+            city_name: '海口',
+            valid_date: '2024-09-06',
+            indicator_name: '10 米最大风速',
+            indicator_unit: 'm/s',
+            indicator_value: 29.73,
+            risk_level: 'YELLOW',
+            threshold_code: 'YELLOW',
+            source_mode: 'ERA5_ARCHIVE',
+          }
+        }
+        if (url.startsWith('/warnings')) {
+          return [
+            {
+              public_id: 'warn-typhoon-1',
+              hazard_type: 'TYPHOON',
+              city_code: 'EXT_HAIKOU',
+              city_name: '海口',
+              valid_date: '2024-09-06',
+              indicator_value: 29.73,
+              indicator_unit: 'm/s',
+              fused_mm: 29.73,
+              risk_level: 'YELLOW',
+              status: 'PUBLISHED',
+              title: '海口台风预警',
+            },
+          ]
+        }
+        return []
+      },
+    },
+    '../ui/labels': { HAZARD_TYPE: { RAINSTORM: '暴雨', TYPHOON: '台风' }, formatDate: (v) => v, modelLabel: (v) => v },
+  })
+  try {
+    await Promise.all(mountedHooks.map((fn) => fn()))
+    assert.equal(exposed.canCreate.value, true)
+    assert.equal(exposed.assessmentPreview.value.indicator_unit, 'm/s')
+
+    const stub = { template: '<div><slot /></div>' }
+    const app = vueRuntime.createSSRApp({ setup: () => ({ ...exposed }), render })
+    app.component('StatusBadge', stub)
+    app.component('EmptyState', stub)
+    app.component('TableSkeleton', stub)
+    const html = await renderToString(app)
+    assert.match(html, /重点灾种研判依据/)
+    assert.match(html, /29\.73 m\/s/)
+    assert.match(html, /海口台风预警/)
+
+    await exposed.switchHazard('SNOWSTORM')
+    assert.ok(apiCalls.some((u) => u === '/warnings?hazard_type=SNOWSTORM'))
+  } finally {
+    scope.stop()
+  }
+})
+
+test('WarningDetail.vue renders non-rainstorm assessment provenance and dynamic units', async () => {
+  const render = compileVueTemplate('src/views/WarningDetail.vue')
+  const { exposed, scope } = instantiateSetupScript('src/views/WarningDetail.vue', {
+    'vue-router': { useRoute: () => ({ params: { publicId: 'warn-typhoon' } }), useRouter: () => ({ push: () => {} }) },
+    '../auth': { auth: { user: { username: 'viewer_demo', roles: ['VIEWER'] }, hasRole: () => false, hasAnyRole: () => false } },
+    '../api': { apiFetch: async () => ({}) },
+    '../ui/labels': {
+      HAZARD_TYPE: { TYPHOON: '台风' },
+      formatDate: (v) => v || '',
+      formatDateTime: (v) => v || '',
+      shortId: (v) => v || '',
+    },
+    '../charts/options': { modelBar: () => ({}) },
+  })
+  try {
+    exposed.loading.value = false
+    exposed.w.value = {
+      public_id: 'warn-typhoon',
+      hazard_type: 'TYPHOON',
+      status: 'PUBLISHED',
+      title: '海口台风黄色预警',
+      area_text: '海口市沿海',
+      impact_text: '阵风较大',
+      reasoning_text: '达到强热带风暴阈值',
+      city_code: 'EXT_HAIKOU',
+      city_name: '海口',
+      valid_date: '2024-09-06',
+      indicator_name: '10 米最大风速',
+      indicator_unit: 'm/s',
+      indicator_value: 29.73,
+      fused_mm: 29.73,
+      risk_level: 'YELLOW',
+      created_by: 'analyst_demo',
+      models: [],
+      assessment: {
+        id: 12,
+        hazard_type: 'TYPHOON',
+        city_code: 'EXT_HAIKOU',
+        city_name: '海口',
+        valid_date: '2024-09-06',
+        indicator_name: '10 米最大风速',
+        indicator_unit: 'm/s',
+        indicator_value: 29.73,
+        risk_level: 'YELLOW',
+        threshold_code: 'YELLOW',
+        source_mode: 'ERA5_ARCHIVE',
+        payload_json: {
+          event_note: '摩羯台风过境',
+          auxiliary: { gust_max_ms: 42.5 },
+          provenance: { provider: 'Open-Meteo ERA5 Archive', sha256_response: 'abcdef1234567890' },
+        },
+        created_at: '2026-12-09T01:00:00Z',
+      },
+    }
+    const stub = { template: '<div><slot /></div>' }
+    const app = vueRuntime.createSSRApp({ setup: () => ({ ...exposed }), render })
+    app.component('StatusBadge', stub)
+    app.component('EmptyState', stub)
+    app.component('ClosedLoopStepper', stub)
+    app.component('ChartPanel', stub)
+    const html = await renderToString(app)
+    assert.match(html, /重点灾种研判追溯/)
+    assert.match(html, /29\.73 m\/s/)
+    assert.match(html, /Open-Meteo ERA5 Archive/)
+    assert.match(html, /gust_max_ms=42\.5/)
+    assert.doesNotMatch(html, /四模式降水/)
   } finally {
     scope.stop()
   }

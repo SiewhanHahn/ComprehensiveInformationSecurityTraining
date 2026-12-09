@@ -6,7 +6,7 @@
         <span class="page-subtitle">集中处理待审核与待发布预警</span>
       </div>
       <div class="page-actions">
-        <button class="btn btn-ghost btn-sm" type="button" :disabled="loading" @click="load">
+        <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="load">
           <span v-if="loading" class="spinner spinner--dark"></span>
           刷新
         </button>
@@ -14,12 +14,12 @@
     </div>
 
     <div class="card">
-      <div class="row" role="tablist" aria-label="审核状态筛选" style="gap: 6px; margin-bottom: 16px">
+      <div class="segmented" role="tablist" aria-label="审核状态筛选" style="margin-bottom: 16px">
         <button
           v-for="tab in tabs"
           :key="tab.value"
-          class="btn btn-sm"
-          :class="activeTab === tab.value ? 'btn-primary' : 'btn-ghost'"
+          class="segmented-item"
+          :class="{ 'is-active': activeTab === tab.value }"
           type="button"
           role="tab"
           :aria-selected="activeTab === tab.value"
@@ -67,8 +67,8 @@
           <tbody>
             <tr v-for="w in rows" :key="w.public_id">
               <td class="cell-primary">{{ w.title }}</td>
-              <td>{{ cityName(w.city_code) }}</td>
-              <td class="cell-nowrap">{{ formatDate(w.valid_date) }}</td>
+              <td>{{ w.city_name || cityName(w.city_code) }}</td>
+              <td class="cell-nowrap num">{{ formatDate(w.valid_date) }}</td>
               <td><StatusBadge kind="risk" :value="w.risk_level" size="sm" /></td>
               <td><StatusBadge :value="w.status" size="sm" dot /></td>
               <td>

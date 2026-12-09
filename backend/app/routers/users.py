@@ -8,7 +8,7 @@ from ..deps import ROLE_ADMIN, CurrentUser, require_roles
 from ..models import Role, User, UserRole
 from ..schemas import UserCreate, UserOut, UserPage, UserPasswordReset, UserRolesUpdate, UserStatusUpdate
 from ..security import hash_password
-from ..services.audit import audit_context
+from ..services.audit import _UNSET, audit_context
 
 router = APIRouter(prefix="/users")
 admin_required = require_roles(ROLE_ADMIN)
@@ -17,6 +17,7 @@ admin_required = require_roles(ROLE_ADMIN)
 def _deny(
     db: Session, current: CurrentUser, request: Request, *,
     user_id: int, reason: str, status_code: int, code: str,
+    actor_role: str | None | object = _UNSET,
 ) -> None:
     """拒绝也要留痕：失败的越权/自我保护尝试与成功的变更一样进审计。
 
@@ -26,12 +27,13 @@ def _deny(
     ``actor_role`` 记操作者**实际**持有的角色，而不是想当然写 ADMIN：``_lock_admin``
     拒绝的正是「已经失去 ADMIN」的账号，写死 ADMIN 会让审计里这条记录变成一句假话。
     """
+    resolved_role = (",".join(sorted(current.roles)) or None) if actor_role is _UNSET else (actor_role or None)
     audit_context(request, db, current).record(
         "USER_MANAGE_DENIED",
         resource_type="USER",
         resource_id=str(user_id),
         reason=reason,
-        actor_role=",".join(current.roles) or None,
+        actor_role=resolved_role,
         result="DENIED",
     )
     db.commit()
@@ -48,10 +50,30 @@ def _lock_admin(db: Session, current: CurrentUser, request: Request) -> Role:
         UserRole.user_id == current.id, UserRole.role_id == admin.id,
     ).with_for_update())
     if not actor or membership is None:
+        # 仅对 UserRole 加行锁再按主键读取 Role.code，避免与外部请求发生 Role 行交叉加锁死锁
+        live_role_ids = list(
+            db.scalars(
+                select(UserRole.role_id)
+                .where(UserRole.user_id == current.id)
+                .with_for_update()
+            ).all()
+        )
+        live_roles = (
+            list(
+                db.scalars(
+                    select(Role.code)
+                    .where(Role.id.in_(live_role_ids))
+                    .order_by(Role.code)
+                ).all()
+            )
+            if live_role_ids
+            else []
+        )
         _deny(
             db, current, request, user_id=current.id,
             reason="操作者已被停用或已失去 ADMIN 角色",
             status_code=403, code="FORBIDDEN",
+            actor_role=",".join(live_roles) or None,
         )
     return admin
 

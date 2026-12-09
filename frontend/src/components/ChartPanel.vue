@@ -4,7 +4,6 @@
       <span class="chart-panel-title">{{ title }}</span>
       <span v-if="subtitle" class="chart-panel-sub">{{ subtitle }}</span>
     </div>
-    <span v-if="sweep && ready && option" class="map-sweep" aria-hidden="true"></span>
     <div
       ref="host"
       class="chart-body"
@@ -20,6 +19,7 @@
 
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { appearance } from '../ui/appearance'
 
 const props = defineProps({
   option: { type: Object, default: null },
@@ -53,8 +53,10 @@ async function ensureChart() {
   echartsLib = echarts
   chart = echarts.init(host.value, null, { renderer: 'canvas' })
   ready.value = true
-  observer = new ResizeObserver(() => chart && chart.resize())
-  observer.observe(host.value)
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(() => chart && chart.resize())
+    observer.observe(host.value)
+  }
   return chart
 }
 
@@ -76,7 +78,7 @@ onMounted(() => {
 })
 
 watch(
-  () => props.option,
+  () => [props.option, appearance.isDark, appearance.highContrast, appearance.reducedMotion],
   () => {
     failed.value = false
     render()

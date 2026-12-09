@@ -190,8 +190,11 @@ def fetch_precip_models(
         for m in models:
             key = f"{var}_{m}"
             if key in hourly:
+                series = hourly[key]
+                if not isinstance(series, list) or len(series) != len(times):
+                    raise ValueError(f"多模式预报 {key} 与 time 长度不一致，拒绝按索引对齐")
                 merged[m]["time"].extend(times)
-                merged[m]["precip"].extend(hourly[key])
+                merged[m]["precip"].extend(series)
     return merged
 
 

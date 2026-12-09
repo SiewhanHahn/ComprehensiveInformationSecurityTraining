@@ -1,8 +1,10 @@
+import logging
 from datetime import timedelta
 from functools import lru_cache
 from typing import NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from redis.exceptions import RedisError
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -10,13 +12,14 @@ from ..clock import utcnow
 from ..config import get_settings
 from ..db import get_db, get_redis
 from ..deps import CurrentUser, client_ip, get_current_user, get_session_id, request_id
-from ..models import User
+from ..models import Role, User, UserRole
 from ..schemas import AuthResponse, AuthUser, LoginRequest, MeResponse
 from ..security import hash_password, new_csrf_token, new_session_id, verify_password
 from ..services.audit import add_audit
 from ..session import create_session, delete_session
 
 router = APIRouter()
+logger = logging.getLogger("backend.api")
 
 
 @lru_cache
@@ -63,7 +66,7 @@ if fail >= limit then
     return 0
 end
 local inflight = redis.call('INCR', KEYS[2])
-redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]), 'NX')
+redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
 if fail + inflight > limit then
     local rem = redis.call('DECR', KEYS[2])
     if rem <= 0 then
@@ -104,7 +107,10 @@ def _acquire_ip_slot(ip: str | None) -> bool:
 def _release_ip_slot(ip: str | None) -> None:
     if not ip:
         return
-    get_redis().eval(_RELEASE_IP_SLOT_LUA, 1, _ip_inflight_key(ip))
+    try:
+        get_redis().eval(_RELEASE_IP_SLOT_LUA, 1, _ip_inflight_key(ip))
+    except RedisError:
+        logger.warning("释放登录并发槽位失败 ip=%s", ip, exc_info=True)
 
 
 _RECORD_IP_FAILURE_LUA = """
@@ -198,18 +204,43 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
 
         user.failed_login_count = 0
         user.locked_until = None
-        roles = sorted(r.code for r in user.roles)
+        # 仅对 UserRole 加行锁（锁序 User -> UserRole，与 users.py 一致）再按主键读 Role.code，避免 AB-BA 死锁
+        role_ids = list(
+            db.scalars(
+                select(UserRole.role_id)
+                .where(UserRole.user_id == user.id)
+                .with_for_update()
+            ).all()
+        )
+        roles = (
+            list(
+                db.scalars(
+                    select(Role.code)
+                    .where(Role.id.in_(role_ids))
+                    .order_by(Role.code)
+                ).all()
+            )
+            if role_ids
+            else []
+        )
         old_session_id = get_session_id(request)
         session_id = new_session_id()
         csrf_token = new_csrf_token()
-        _audit(db, request, "LOGIN_SUCCESS", "SUCCESS", actor_id=user.id, actor_role=",".join(roles))
-        db.commit()
+        _audit(db, request, "LOGIN_SUCCESS", "SUCCESS", actor_id=user.id, actor_role=",".join(roles) or None)
+        create_session(session_id, user.id, roles, csrf_token)
+        try:
+            db.commit()
+        except BaseException:
+            try:
+                delete_session(session_id)
+            except Exception:
+                logger.warning("登录提交失败后回滚 Redis 会话失败 session_id=%s", session_id, exc_info=True)
+            raise
         if old_session_id and old_session_id != session_id:
             try:
                 delete_session(old_session_id)
             except Exception:
                 pass
-        create_session(session_id, user.id, roles, csrf_token)
         # 不清空 IP 失败计数：只要持有一个有效账号，就能在每轮猜测之间登录一次把自己的
         # 额度重置掉，per-IP 限速等于失效。账号级计数仍然在成功时清零，正常用户不受影响；
         # IP 计数按 ip_lockout_seconds 窗口自然过期。

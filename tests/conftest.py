@@ -197,6 +197,7 @@ def _delete_warnings(public_ids):
     from backend.app.models import (
         FusionInput,
         FusionRun,
+        HazardAssessment,
         Notification,
         ResponseTask,
         Warning,
@@ -216,7 +217,12 @@ def _delete_warnings(public_ids):
             )
         )
         for warning in db.scalars(select(Warning).where(Warning.public_id.in_(ids))).all():
-            result = db.get(WarningResult, warning.warning_result_id)
+            result = db.get(WarningResult, warning.warning_result_id) if warning.warning_result_id is not None else None
+            assessment = (
+                db.get(HazardAssessment, warning.hazard_assessment_id)
+                if warning.hazard_assessment_id is not None
+                else None
+            )
             db.execute(delete(WarningFeedback).where(WarningFeedback.warning_id == warning.id))
             db.execute(delete(WarningReview).where(WarningReview.warning_id == warning.id))
             # 任务类通知按 str(task_id) 弱引用任务（同样不建外键），必须连同任务行一起清掉，
@@ -243,6 +249,8 @@ def _delete_warnings(public_ids):
                 db.flush()
                 db.execute(delete(FusionInput).where(FusionInput.fusion_run_id == run_id))
                 db.execute(delete(FusionRun).where(FusionRun.id == run_id))
+            if assessment is not None:
+                db.delete(assessment)
         db.commit()
 
 
@@ -263,7 +271,7 @@ def _delete_users(usernames):
     from sqlalchemy import delete, select
 
     from backend.app.db import SessionLocal
-    from backend.app.models import AuditLog, Notification, ResponseTask, User, UserRole, WarningSubscription
+    from backend.app.models import AuditLog, HazardAssessment, Notification, ResponseTask, User, UserRole, WarningSubscription
 
     if not usernames:
         return
@@ -271,7 +279,8 @@ def _delete_users(usernames):
         ids = list(db.scalars(select(User.id).where(User.username.in_(list(usernames)))).all())
         if not ids:
             return
-        # 三张新表都外键到 users 且没有 ondelete，必须先清
+        # 外键到 users 且没有 ondelete 的表必须先清
+        db.execute(delete(HazardAssessment).where(HazardAssessment.created_by.in_(ids)))
         db.execute(
             delete(ResponseTask).where(
                 ResponseTask.assignee_id.in_(ids) | ResponseTask.created_by.in_(ids)
