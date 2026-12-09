@@ -114,7 +114,7 @@ def main() -> None:
         for day, lab, _kind in picks:
             models = {m: per_model[m].get(day) for m in MODELS}
             # 保留一个真实的“缺一个模式”样本，演示 PARTIAL；该日不再重复输出完整版
-            if not partial_emitted and all(models.values()) and lab >= 10:
+            if not partial_emitted and all(v is not None for v in models.values()) and lab >= 10:
                 models["gem_global"] = None
                 partial_emitted = True
             days_out.append(

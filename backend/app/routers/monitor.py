@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import false, func, select
 from sqlalchemy.orm import Session
 
-from ..cities import DEFAULT_MODELS, LEAD_HOURS
+from ..cities import CITIES, DEFAULT_MODELS, LEAD_HOURS
 from ..clock import utcnow
 from ..db import get_db
 from ..deps import get_current_user
@@ -54,18 +54,24 @@ def monitor_status(
     )
 
     forecast_count = db.scalar(
-        select(func.count()).select_from(ForecastRecord).where(*forecast_scope)
+        select(func.count()).select_from(ForecastRecord).where(*forecast_scope, *aligned)
     ) or 0
-    # 观测统计只含 ERA5 代理标签，避免与 GHCN 站点观测混称为同一种真值
+    # 观测统计只含 ERA5 代理标签且具备有效降水量，避免与 GHCN 站点观测或空值行混算
     observation_count = db.scalar(
         select(func.count())
         .select_from(ObservationRecord)
-        .where(ObservationRecord.observation_type == "ERA5_PROXY", *observation_scope)
+        .where(
+            ObservationRecord.observation_type == "ERA5_PROXY",
+            ObservationRecord.precipitation_mm.is_not(None),
+            *observation_scope,
+        )
     ) or 0
-    latest_valid_at = db.scalar(select(func.max(ForecastRecord.valid_at)).where(*forecast_scope))
+    latest_valid_at = db.scalar(select(func.max(ForecastRecord.valid_at)).where(*forecast_scope, *aligned))
     latest_observed_date = db.scalar(
         select(func.max(ObservationRecord.observed_date)).where(
-            ObservationRecord.observation_type == "ERA5_PROXY", *observation_scope
+            ObservationRecord.observation_type == "ERA5_PROXY",
+            ObservationRecord.precipitation_mm.is_not(None),
+            *observation_scope,
         )
     )
     cities = sorted(
@@ -100,9 +106,12 @@ def monitor_status(
         for city, count in per_city_rows
     ]
     partial_days = len(db.execute(partial_stmt).all())
+    present_cities = {city for city, _ in per_city_rows}
     completeness = (
         "COMPLETE"
-        if per_city and partial_days == 0 and all(count >= expected for _, count in per_city_rows)
+        if set(CITIES).issubset(present_cities)
+        and partial_days == 0
+        and all(count >= expected for _, count in per_city_rows)
         else "PARTIAL"
     )
 

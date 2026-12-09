@@ -3,11 +3,55 @@
     <div class="page-head">
       <div class="page-heading">
         <h2 class="page-title">预警管理</h2>
-        <span class="page-subtitle">草稿、审核、发布与反馈闭环</span>
+        <span class="page-subtitle">多灾种草稿、审核、发布与反馈闭环</span>
+      </div>
+      <div class="page-actions">
+        <router-link class="btn btn-secondary btn-sm" to="/hazards">前往多灾种工作台 →</router-link>
       </div>
     </div>
 
-    <div v-if="hasReplayQuery" class="card">
+    <div v-if="hasAssessmentQuery" class="card">
+      <div class="card-head">
+        <h3 class="card-title">重点灾种研判依据</h3>
+        <span v-if="assessmentPreview" class="card-subtitle">
+          {{ hazardLabel(assessmentPreview.hazard_type) }} · {{ assessmentPreview.city_name }} · {{ formatDate(assessmentPreview.valid_date) }}
+        </span>
+        <span v-if="assessmentPreview" style="margin-left: auto">
+          <StatusBadge kind="risk" :value="assessmentPreview.risk_level" />
+        </span>
+      </div>
+      <div v-if="assessmentLoading" class="skeleton skeleton-line" style="height: 80px"></div>
+      <div v-else-if="assessmentError" class="alert alert--error" role="alert">
+        <span class="alert-icon" aria-hidden="true">!</span>
+        <div>{{ assessmentError }}</div>
+      </div>
+      <template v-else-if="assessmentPreview">
+        <div class="summary-grid">
+          <div class="summary-item">
+            <div class="summary-value num">{{ assessmentPreview.indicator_value }} {{ assessmentPreview.indicator_unit }}</div>
+            <div class="summary-label">{{ assessmentPreview.indicator_name }}</div>
+          </div>
+          <div class="summary-item">
+            <div class="summary-value">{{ assessmentPreview.threshold_code }}</div>
+            <div class="summary-label">触发阈值档位</div>
+          </div>
+          <div class="summary-item">
+            <div class="summary-value">{{ assessmentPreview.source_mode }}</div>
+            <div class="summary-label">数据来源模式</div>
+          </div>
+        </div>
+        <p v-if="!assessmentPreview.risk_level" class="error" style="margin: 8px 0 0">
+          该研判快照未达到所选阈值，不能创建正式预警。
+        </p>
+        <div style="margin-top: 10px">
+          <button class="btn btn-ghost btn-sm" type="button" @click="clearAssessmentMode">
+            取消研判绑定（切回暴雨回放草稿）
+          </button>
+        </div>
+      </template>
+    </div>
+
+    <div v-else-if="hasReplayQuery" class="card">
       <div class="card-head">
         <h3 class="card-title">回放依据</h3>
         <span class="card-subtitle">{{ preview?.city?.name || cityName(form.city) }} · {{ form.date }}</span>
@@ -54,10 +98,21 @@
     <div v-if="auth.hasAnyRole('ANALYST', 'ADMIN')" class="card">
       <div class="card-head">
         <h3 class="card-title">新建预警草稿</h3>
-        <span class="card-subtitle">基于完整回放数据创建，提交后进入审核</span>
+        <span class="card-subtitle">
+          {{ hasAssessmentQuery ? '基于重点灾种研判快照创建，提交后进入审核' : '基于完整回放数据创建，提交后进入审核' }}
+        </span>
       </div>
       <form @submit.prevent="create">
-        <div class="form-grid">
+        <div v-if="hasAssessmentQuery && assessmentPreview" class="row muted" style="gap: 10px">
+          <span class="badge badge--success badge--sm">{{ hazardLabel(assessmentPreview.hazard_type) }}</span>
+          <span>{{ assessmentPreview.city_name }}</span>
+          <span aria-hidden="true">·</span>
+          <span class="mono">{{ formatDate(assessmentPreview.valid_date) }}</span>
+          <span aria-hidden="true">·</span>
+          <span class="num">{{ assessmentPreview.indicator_value }} {{ assessmentPreview.indicator_unit }}</span>
+        </div>
+
+        <div v-else class="form-grid">
           <div class="field">
             <label class="field-label" for="w-city">城市</label>
             <select id="w-city" v-model="form.city">
@@ -92,7 +147,7 @@
         </div>
         <div class="field" style="margin-top: 16px">
           <label class="field-label" for="w-reason">研判依据</label>
-          <textarea id="w-reason" v-model="form.reason" rows="3" placeholder="说明四模式融合值与判定依据"></textarea>
+          <textarea id="w-reason" v-model="form.reason" rows="3" placeholder="说明关键指标数值与判定依据"></textarea>
         </div>
 
         <Transition name="slide-fade">
@@ -107,7 +162,9 @@
             <span v-if="submitting" class="spinner"></span>
             {{ submitting ? '创建中…' : '创建草稿' }}
           </button>
-          <span v-if="!canCreate" class="muted">当前回放数据不完整，无法创建</span>
+          <span v-if="!canCreate" class="muted">
+            {{ hasAssessmentQuery ? '研判快照不可用或未达阈值，无法创建' : '当前回放数据不完整，无法创建' }}
+          </span>
         </div>
       </form>
     </div>
@@ -116,14 +173,23 @@
       <div class="card-head">
         <h3 class="card-title">预警列表</h3>
         <span class="card-subtitle">共 {{ warnings.length }} 条</span>
+        <div class="field" style="margin-left: auto; min-width: 150px">
+          <label class="sr-only" for="w-filter-hazard">按灾种筛选</label>
+          <select id="w-filter-hazard" :value="activeHazard" @change="switchHazard($event.target.value)">
+            <option value="">全部灾种</option>
+            <option v-for="opt in keyHazardOptions" :key="opt.code" :value="opt.code">
+              {{ opt.label }}
+            </option>
+          </select>
+        </div>
       </div>
 
-      <div class="row" role="tablist" aria-label="预警状态筛选" style="gap: 6px; margin-bottom: 16px">
+      <div class="segmented" role="tablist" aria-label="预警状态筛选" style="margin-bottom: 16px">
         <button
           v-for="tab in tabs"
           :key="tab.value"
-          class="btn btn-sm"
-          :class="activeStatus === tab.value ? 'btn-primary' : 'btn-ghost'"
+          class="segmented-item"
+          :class="{ 'is-active': activeStatus === tab.value }"
           type="button"
           role="tab"
           :aria-selected="activeStatus === tab.value"
@@ -143,7 +209,7 @@
         </div>
       </Transition>
 
-      <TableSkeleton v-if="loading" :rows="4" :cols="6" />
+      <TableSkeleton v-if="loading" :rows="4" :cols="7" />
 
       <EmptyState
         v-else-if="!warnings.length"
@@ -158,8 +224,10 @@
           <thead>
             <tr>
               <th scope="col">标题</th>
+              <th scope="col">灾种</th>
               <th scope="col">城市</th>
               <th scope="col">日期</th>
+              <th scope="col">研判指标</th>
               <th scope="col">等级</th>
               <th scope="col">状态</th>
               <th scope="col">操作</th>
@@ -168,8 +236,10 @@
           <tbody>
             <tr v-for="w in warnings" :key="w.public_id">
               <td class="cell-primary">{{ w.title }}</td>
-              <td>{{ cityName(w.city_code) }}</td>
-              <td class="cell-nowrap">{{ formatDate(w.valid_date) }}</td>
+              <td><span class="badge badge--sm badge--neutral">{{ hazardLabel(w.hazard_type) }}</span></td>
+              <td>{{ w.city_name || cityName(w.city_code) }}</td>
+              <td class="cell-nowrap num">{{ formatDate(w.valid_date) }}</td>
+              <td class="cell-nowrap num">{{ indicatorDisplay(w) }}</td>
               <td><StatusBadge kind="risk" :value="w.risk_level" size="sm" /></td>
               <td><StatusBadge :value="w.status" size="sm" dot /></td>
               <td>
@@ -184,17 +254,29 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiFetch } from '../api'
 import { auth } from '../auth'
 import StatusBadge from '../components/StatusBadge.vue'
 import EmptyState from '../components/EmptyState.vue'
 import TableSkeleton from '../components/TableSkeleton.vue'
-import { formatDate, modelLabel } from '../ui/labels'
+import { HAZARD_TYPE, formatDate, modelLabel } from '../ui/labels'
 
 const route = useRoute()
 const router = useRouter()
+
+const KEY_FALLBACK = {
+  RAINSTORM: '暴雨',
+  TYPHOON: '台风',
+  SNOWSTORM: '雪灾',
+  THUNDERSTORM: '雷电'
+}
+
+const keyHazardOptions = ['RAINSTORM', 'TYPHOON', 'SNOWSTORM', 'THUNDERSTORM'].map((code) => ({
+  code,
+  label: HAZARD_TYPE?.[code] || KEY_FALLBACK[code] || code
+}))
 
 const cities = ref([])
 const warnings = ref([])
@@ -203,9 +285,13 @@ const loadError = ref('')
 const formError = ref('')
 const submitting = ref(false)
 const activeStatus = ref('')
+const activeHazard = ref('')
 const preview = ref(null)
 const previewLoading = ref(false)
 const previewError = ref('')
+const assessmentPreview = ref(null)
+const assessmentLoading = ref(false)
+const assessmentError = ref('')
 
 const isViewerOnly = computed(
   () => auth.hasRole('VIEWER') && !auth.hasAnyRole('ADMIN', 'ANALYST', 'REVIEWER')
@@ -224,13 +310,18 @@ const tabs = computed(() => {
   ]
 })
 
+const hasAssessmentQuery = computed(() => Boolean(route.query.assessment_id))
+
 const hasReplayQuery = computed(() =>
-  Boolean(route.query.city && route.query.date && route.query.threshold)
+  !hasAssessmentQuery.value && Boolean(route.query.city && route.query.date && route.query.threshold)
 )
 
-const canCreate = computed(
-  () => !preview.value || preview.value.data_status === 'COMPLETE'
-)
+const canCreate = computed(() => {
+  if (hasAssessmentQuery.value) {
+    return !assessmentLoading.value && !assessmentError.value && Boolean(assessmentPreview.value?.risk_level)
+  }
+  return !previewLoading.value && !previewError.value && (!preview.value || preview.value.data_status === 'COMPLETE')
+})
 
 const form = reactive({
   city: 'CHANGSHA',
@@ -242,16 +333,29 @@ const form = reactive({
   reason: ''
 })
 
+function hazardLabel(code) {
+  return HAZARD_TYPE?.[code] || KEY_FALLBACK[code] || code || '—'
+}
+
 function cityName(code) {
   return cities.value.find((c) => c.code === code)?.name || code || '—'
+}
+
+function indicatorDisplay(w) {
+  const val = w?.indicator_value ?? w?.fused_mm
+  if (val === null || val === undefined) return '—'
+  return `${val} ${w?.indicator_unit || 'mm'}`
 }
 
 async function loadWarnings() {
   loading.value = true
   loadError.value = ''
   try {
-    const query = activeStatus.value ? `/warnings?status=${activeStatus.value}` : '/warnings'
-    warnings.value = await apiFetch(query)
+    const params = new URLSearchParams()
+    if (activeStatus.value) params.set('status', activeStatus.value)
+    if (activeHazard.value) params.set('hazard_type', activeHazard.value)
+    const qs = params.toString()
+    warnings.value = await apiFetch(qs ? `/warnings?${qs}` : '/warnings')
   } catch (e) {
     loadError.value = e.message
   } finally {
@@ -265,20 +369,94 @@ function switchStatus(value) {
   loadWarnings()
 }
 
+function switchHazard(value) {
+  if (activeHazard.value === value) return
+  activeHazard.value = value
+  loadWarnings()
+}
+
+function clearAssessmentMode() {
+  assessmentPreview.value = null
+  assessmentError.value = ''
+  router.replace({ path: '/warnings' })
+}
+
+async function loadAssessment() {
+  if (!hasAssessmentQuery.value) return
+  assessmentLoading.value = true
+  assessmentError.value = ''
+  try {
+    const data = await apiFetch(`/hazards/assessments/${encodeURIComponent(route.query.assessment_id)}`)
+    assessmentPreview.value = data
+    if (!form.title) {
+      form.title = `${data.city_name} ${formatDate(data.valid_date)} ${hazardLabel(data.hazard_type)}预警`
+    }
+    if (!form.area) {
+      form.area = `${data.city_name}重点影响区`
+    }
+    if (!form.reason) {
+      form.reason = `${data.indicator_name}为 ${data.indicator_value} ${data.indicator_unit}，达到 ${data.threshold_code} 阈值（来源：${data.source_mode}）。`
+    }
+  } catch (e) {
+    assessmentPreview.value = null
+    assessmentError.value = e.message
+  } finally {
+    assessmentLoading.value = false
+  }
+}
+
+let previewSeq = 0
+let lastPreviewKey = ''
+
 async function loadPreview() {
   if (!hasReplayQuery.value) return
+  const key = `${form.city}|${form.date}|${form.threshold}`
+  if (previewLoading.value && lastPreviewKey === key) return
+  lastPreviewKey = key
+  const seq = ++previewSeq
   previewLoading.value = true
   previewError.value = ''
   try {
-    preview.value = await apiFetch(
-      `/replay?city_code=${route.query.city}&date=${route.query.date}&threshold_code=${route.query.threshold}`
+    const data = await apiFetch(
+      `/replay?city_code=${encodeURIComponent(form.city)}&date=${encodeURIComponent(form.date)}&threshold_code=${encodeURIComponent(form.threshold)}`
     )
+    if (seq === previewSeq) preview.value = data
   } catch (e) {
-    previewError.value = e.message
+    if (seq === previewSeq) {
+      preview.value = null
+      previewError.value = e.message
+    }
   } finally {
-    previewLoading.value = false
+    if (seq === previewSeq) previewLoading.value = false
   }
 }
+
+watch(
+  () => [form.city, form.date, form.threshold],
+  () => {
+    const key = `${form.city}|${form.date}|${form.threshold}`
+    if (key === lastPreviewKey) return
+    previewSeq += 1
+    lastPreviewKey = ''
+    preview.value = null
+    previewError.value = ''
+    if (hasReplayQuery.value) {
+      loadPreview()
+    }
+  }
+)
+
+watch(
+  () => route.query.assessment_id,
+  (val) => {
+    if (val) {
+      loadAssessment()
+    } else {
+      assessmentPreview.value = null
+      assessmentError.value = ''
+    }
+  }
+)
 
 onMounted(async () => {
   if (route.query.city) form.city = route.query.city
@@ -286,17 +464,20 @@ onMounted(async () => {
   if (route.query.threshold) form.threshold = route.query.threshold
   activeStatus.value = isViewerOnly.value ? 'PUBLISHED' : ''
 
+  const previewTask = hasAssessmentQuery.value ? loadAssessment() : loadPreview()
   const [citiesResult] = await Promise.allSettled([apiFetch('/cities')])
   if (citiesResult.status === 'fulfilled') {
     cities.value = citiesResult.value
   }
-  await Promise.all([loadPreview(), loadWarnings()])
+  await Promise.all([previewTask, loadWarnings()])
 })
 
 async function create() {
   formError.value = ''
   if (!canCreate.value) {
-    formError.value = '当前回放数据不完整，无法创建预警'
+    formError.value = hasAssessmentQuery.value
+      ? '研判快照不可用或未达阈值，无法创建预警'
+      : '当前回放数据不完整，无法创建预警'
     return
   }
   if (!form.title.trim() || !form.area.trim() || !form.reason.trim()) {
@@ -305,17 +486,27 @@ async function create() {
   }
   submitting.value = true
   try {
+    const payload = hasAssessmentQuery.value && assessmentPreview.value
+      ? {
+          hazard_type: assessmentPreview.value.hazard_type,
+          hazard_assessment_id: assessmentPreview.value.id,
+          title: form.title,
+          area_text: form.area,
+          impact_text: form.impact,
+          reasoning_text: form.reason
+        }
+      : {
+          city_code: form.city,
+          valid_date: form.date,
+          threshold_code: form.threshold,
+          title: form.title,
+          area_text: form.area,
+          impact_text: form.impact,
+          reasoning_text: form.reason
+        }
     const w = await apiFetch('/warnings', {
       method: 'POST',
-      body: JSON.stringify({
-        city_code: form.city,
-        valid_date: form.date,
-        threshold_code: form.threshold,
-        title: form.title,
-        area_text: form.area,
-        impact_text: form.impact,
-        reasoning_text: form.reason
-      })
+      body: JSON.stringify(payload)
     })
     router.push('/warnings/' + w.public_id)
   } catch (e) {

@@ -1,15 +1,17 @@
 <template>
   <div aria-hidden="true">
     <span class="sr-only">表格加载中</span>
-    <table class="table">
-      <tbody>
-        <tr v-for="row in rows" :key="row" class="skeleton-row">
-          <td v-for="col in cols" :key="col">
-            <div class="skeleton skeleton-line"></div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table class="table">
+        <tbody>
+          <tr v-for="row in rows" :key="row" class="skeleton-row">
+            <td v-for="col in cols" :key="col">
+              <div class="skeleton skeleton-line"></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 

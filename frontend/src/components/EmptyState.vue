@@ -1,14 +1,16 @@
 <template>
   <div class="empty-state" :class="{ 'empty-state--compact': compact }">
-    <svg class="empty-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M4 8.5 12 4l8 4.5v9L12 22l-8-4.5v-9Z"
-        stroke="currentColor"
-        stroke-width="1.4"
-        stroke-linejoin="round"
-      />
-      <path d="M4 8.5 12 13l8-4.5M12 13v9" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
-    </svg>
+    <span class="empty-icon-ring" aria-hidden="true">
+      <svg class="empty-icon" viewBox="0 0 24 24" fill="none">
+        <path
+          d="M4.5 8.5 12 4.5l7.5 4v7L12 19.5l-7.5-4v-7Z"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+        />
+        <path d="M4.5 8.5 12 12.5l7.5-4M12 12.5v7" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+    </span>
     <div class="empty-title">{{ title }}</div>
     <div v-if="description" class="empty-desc">{{ description }}</div>
     <div v-if="$slots.default" style="margin-top: 8px">

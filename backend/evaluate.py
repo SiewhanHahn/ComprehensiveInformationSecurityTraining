@@ -44,15 +44,19 @@ def auc_score(scores: np.ndarray, y: np.ndarray) -> float:
 
 
 def pr_auc(scores: np.ndarray, y: np.ndarray) -> float:
-    """平均精度（PR 曲线下面积），不平衡数据下比 ROC 更能反映可用性。"""
-    if y.sum() == 0:
+    """平均精度（PR 曲线下面积），按唯一分数分组，对并列分数保持顺序无关。"""
+    scores = np.asarray(scores, dtype=float)
+    y = np.asarray(y, dtype=float)
+    total_pos = float(y.sum())
+    if total_pos == 0.0:
         return float("nan")
-    order = np.argsort(-scores)
+    order = np.argsort(-scores, kind="mergesort")
+    scores_sorted = scores[order]
     y_sorted = y[order]
-    tp = np.cumsum(y_sorted)
-    fp = np.cumsum(1 - y_sorted)
-    precision = tp / np.maximum(tp + fp, 1)
-    recall = tp / y.sum()
+    distinct_ends = np.r_[np.where(np.diff(scores_sorted) != 0)[0], len(scores_sorted) - 1]
+    tp = np.cumsum(y_sorted)[distinct_ends]
+    precision = tp / (distinct_ends + 1)
+    recall = tp / total_pos
     recall_prev = np.concatenate([[0.0], recall[:-1]])
     return float(np.sum((recall - recall_prev) * precision))
 

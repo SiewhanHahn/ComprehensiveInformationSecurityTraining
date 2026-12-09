@@ -50,6 +50,9 @@ def collect(sites, start, end, test_years, models):
         base_scores.append(X[mask, j])
         fusion_scores.append(X[mask].mean(axis=1))
         site_tags.extend([name] * int(mask.sum()))
+    if not ys:
+        empty = np.array([], dtype=float)
+        return empty, empty, empty, np.array([], dtype=str)
     return (
         np.concatenate(ys),
         np.concatenate(base_scores),
@@ -114,7 +117,11 @@ def main() -> None:
         print(f"  样本 n={p['n']}  正类={p['positives']}")
         print(f"  基线({result['baseline_protocol']}): F1={p['baseline']['f1']} 精确率={p['baseline']['precision']} 召回={p['baseline']['recall']} 误报率={p['baseline']['fpr']} AUC={p['baseline']['auc']}")
         print(f"  融合({result['fusion_protocol']}): F1={p['fusion']['f1']} 精确率={p['fusion']['precision']} 召回={p['fusion']['recall']} 误报率={p['fusion']['fpr']} AUC={p['fusion']['auc']}")
-        print(f"  ΔF1={result['delta_f1_points']:+.2f} 点  95%区间=[{b['ci95_low']}, {b['ci95_high']}]  P(提升)={b['prob_improve']}")
+        if "ci95_low" in b and "ci95_high" in b:
+            ci_str = f"[{b['ci95_low']}, {b['ci95_high']}]  P(提升)={b.get('prob_improve', 'N/A')}"
+        else:
+            ci_str = f"N/A (valid_resamples={b.get('valid_resamples', 0)})"
+        print(f"  ΔF1={result['delta_f1_points']:+.2f} 点  95%区间={ci_str}")
         for name, rec in result["per_site"].items():
             print(f"    {name}: n={rec['n']} 正类={rec['positives']} 基线F1={rec['baseline_f1']} 融合F1={rec['fusion_f1']}")
 

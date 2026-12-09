@@ -7,7 +7,7 @@
       </div>
       <div class="page-actions">
         <button
-          class="btn btn-ghost btn-sm"
+          class="btn btn-secondary btn-sm"
           type="button"
           :disabled="loading"
           @click="load(page)"

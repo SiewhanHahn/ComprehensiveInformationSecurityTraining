@@ -9,7 +9,7 @@
       </div>
       <div class="page-actions">
         <span class="badge badge--warning">历史快照，非实时接入</span>
-        <button class="btn btn-ghost btn-sm" type="button" :disabled="loading" @click="load">
+        <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="load">
           <span v-if="loading" class="spinner spinner--dark"></span>
           刷新
         </button>
@@ -36,7 +36,7 @@
         <div class="stat-card">
           <span class="stat-icon stat-icon--blue" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
-              <path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              <path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
             </svg>
           </span>
           <div>
@@ -47,7 +47,7 @@
         <div class="stat-card">
           <span class="stat-icon stat-icon--orange" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
-              <path d="M5 19V9m7 10V5m7 14v-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              <path d="M5 19V9m7 10V5m7 14v-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
             </svg>
           </span>
           <div>
@@ -58,8 +58,8 @@
         <div class="stat-card">
           <span class="stat-icon stat-icon--red" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
-              <path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-              <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.7" />
+              <path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.6" />
             </svg>
           </span>
           <div>
@@ -169,14 +169,20 @@
               <tr v-for="d in status.datasets" :key="d.id">
                 <td class="cell-primary">{{ datasetTypeLabel(d.dataset_type) }}</td>
                 <td class="mono">{{ d.version }}</td>
-                <td class="cell-nowrap">{{ d.period_start }} ~ {{ d.period_end }}</td>
-                <td>{{ d.row_count }}</td>
+                <td class="cell-nowrap num">{{ d.period_start }} ~ {{ d.period_end }}</td>
+                <td class="num">{{ d.row_count }}</td>
                 <td>
-                  <span class="badge badge--sm" :class="d.quality_status === 'READY' ? 'badge--success' : 'badge--warning'">
-                    {{ d.quality_status }}
-                  </span>
+                  <span
+                    class="badge badge--sm badge--danger"
+                    v-if="d.quality_status === 'FAILED'"
+                  >{{ d.quality_status }}</span>
+                  <span
+                    v-else
+                    class="badge badge--sm"
+                    :class="d.quality_status === 'READY' ? 'badge--success' : 'badge--warning'"
+                  >{{ d.quality_status }}</span>
                 </td>
-                <td class="cell-nowrap">{{ formatDateTime(d.imported_at) }}</td>
+                <td class="cell-nowrap mono">{{ formatDateTime(d.imported_at) }}</td>
               </tr>
             </tbody>
           </table>

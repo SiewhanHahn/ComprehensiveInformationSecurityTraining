@@ -1,10 +1,12 @@
 # 气象灾害预测与预警系统
 
-基于多源数据融合的气象灾害预测与预警教学演示系统（B/S 架构）。以**暴雨（强降水）**完成端到端闭环与量化对比，其余七类灾种复用同一预警框架作为扩展设计。
+基于多源数据融合的气象灾害预测与预警教学演示系统（B/S 架构）。以**暴雨（强降水）**完成九城四模式融合与 15 子集消融实验验证，台风/雪灾/雷电等 **4 类重点灾种**均已实现历史个例研判、外部 JSON 试算与完整预警发布闭环；干旱/高温/低温/风雹 **4 类基本预测灾种**提供典型情景预设与在线参数分级预测。
 
-- 后端：FastAPI + SQLAlchemy + PyMySQL + Redis（服务端 Session）+ MySQL 8.4
-- 前端：Vue 3 + Vite，Nginx 反代 `/api` 到后端
-- 编排：Docker Compose，一条命令启动 frontend / api / mysql / redis
+- 后端：FastAPI + SQLAlchemy + PyMySQL + Redis（服务端 Session）+ MySQL 8.4（迁移 `0007`，20 张表）
+- 前端：Vue 3 + Vite（Apple HIG 响应式双主题界面），Nginx 反代 `/api` 到后端
+- 编排：Docker Compose，一条命令启动 frontend / api / scheduler / mysql / redis
+
+**当前交付范围与演示入口：** 本系统以**暴雨（`RAINSTORM`）**完成九城 2024/2025/2026 无泄漏多模式融合消融实验并支持南京等外部城市 JSON 独立试算，同时在「多灾种工作台」实现 **4 类重点灾种闭环（暴雨/台风/雪灾/雷电）+ 4 类基本灾种在线预测（干旱/高温/低温/风雹）**。完整演示步骤（15 子集消融对比、长沙手算、南京试算、8 灾种工作台、审批发布、通知与响应任务）见 [演示步骤及离线启动](docs/user-guide-v1.md#defense)，全套文档导航见 [docs/README.md](docs/README.md)。
 
 ## 一键启动
 
@@ -29,20 +31,15 @@ docker compose ps
 - `reviewer_demo`（审核员，审批/发布/撤回）
 - `viewer_demo`（普通查看，只读已发布内容）
 
-## 版本选择
+## 文档导航
 
-完整路线、各档交付物与取用方式见 `docs/roadmap-v1.md`。
+建议首先查阅 [文档导航与报告取材指南](docs/README.md)，按需取用下列核心文档：
 
-- 最新稳定版：`main`（当前为 `v0.2.3-phase-a`）
-- 答辩演示推荐：`main` 上最新的 `v0.2.x-phase-a` 标签
-- 回退到当前已验证快照：`v0.1.0-mvp`
-
-```bash
-git fetch --tags
-git tag -l
-git switch --detach v0.2.0-phase-a   # 只读查看某个版本
-git switch main                       # 回到最新稳定版
-```
+- [用户操作与答辩演示说明](docs/user-guide-v1.md)：启停、账号说明、答辩演示步骤与常见故障
+- [需求规格说明书 V1](docs/requirements-v1.md) / [系统架构设计说明书 V1](docs/architecture-v1.md) / [数据库设计说明书 V1](docs/database-design-v1.md) / [接口设计说明书 V1](docs/interface-design-v1.md)
+- [数据与实验方法](docs/data-and-method.md)：九城实验协议、负结果、主结果与南京独立试算说明
+- [需求—实现—测试追溯矩阵 V1](docs/traceability-v1.md) / [测试报告 V1](docs/test-report-v1.md)：验证基线、安全测试与实测结果
+- [Ubuntu Docker Compose 部署与运维指南](docs/docker-deployment-plan.md)：服务拓扑、安全边界与备份打包规范
 
 ## 量化结果（冻结指标）
 
@@ -68,8 +65,8 @@ docker compose down
 
 - `backend/` FastAPI 应用与研究脚本
 - `frontend/` Vue 3 前端
-- `data/sample/replay_sample.json` 最小离线回放样本
-- `data/results/pooled.json` 冻结实验指标
-- `docs/` 需求、架构、数据库、接口、测试与演示文档
+- `data/sample/replay_sample.json`、`hazards_key_cases.json` 离线回放与重点灾种样本
+- `data/results/pooled.json`、`ablation_summary.json` 冻结主实验与 15 子集消融指标
+- `docs/` 需求、架构、数据库、接口、测试、演示文档与图表截图（`docs/figures/`）
 
 详细说明见 `docs/user-guide-v1.md` 与 `docs/architecture-v1.md`。

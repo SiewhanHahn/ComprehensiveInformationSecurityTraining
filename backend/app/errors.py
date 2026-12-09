@@ -8,6 +8,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 MESSAGES: dict[str, str] = {
+    "TRIAL_TOO_LARGE": "文件超过 256 KiB，请拆分批次",
+    "TRIAL_INVALID_JSON": "文件不是有效的 UTF-8 JSON，请使用模板",
     # 通用
     "INVALID_PARAMETER": "请求参数不合法",
     "VALIDATION_ERROR": "请求参数不合法（请检查输入）",
@@ -24,11 +26,14 @@ MESSAGES: dict[str, str] = {
     "INVALID_CREDENTIALS": "用户名或密码错误",
     "ACCOUNT_DISABLED": "账号已停用",
     "LOGIN_RATE_LIMITED": "尝试过于频繁，请稍后再试",
-    # 预警
+    # 预警与多灾种评估
     "PARTIAL_DATA": "数据不完整，无法创建正式预警",
-    "THRESHOLD_NOT_REACHED": "融合值未达到所选阈值，无法创建预警",
+    "THRESHOLD_NOT_REACHED": "评估指标未达到所选阈值，无法创建预警",
+    "HAZARD_MISMATCH": "预警灾种与评估记录不匹配",
+    "HAZARD_NOT_KEY": "当前灾种不支持重点研判或预警闭环",
     "SELF_REVIEW_FORBIDDEN": "不能审核自己创建的预警",
     "REJECT_REQUIRES_COMMENT": "驳回时必须填写审核意见",
+    "INVALID_DECISION": "无效的审核决定",
     # 用户管理
     "USERNAME_EXISTS": "用户名已存在",
     "LAST_ADMIN_REQUIRED": "系统至少需要一名管理员",
@@ -57,13 +62,13 @@ def code_for(status_code: int, detail: object) -> str:
     return _STATUS_CODES.get(status_code, "HTTP_ERROR")
 
 
-def error_response(request: Request, status_code: int, code: str, headers: dict | None = None) -> JSONResponse:
+def error_response(request: Request, status_code: int, code: str, headers: dict | None = None, *, message: str | None = None) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={
             "error": {
                 "code": code,
-                "message": MESSAGES.get(code, MESSAGES["HTTP_ERROR"]),
+                "message": message or MESSAGES.get(code, MESSAGES["HTTP_ERROR"]),
                 "request_id": getattr(request.state, "request_id", None),
             }
         },

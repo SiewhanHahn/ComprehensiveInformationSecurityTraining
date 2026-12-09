@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..deps import get_current_user
-from ..schemas import ExperimentDetail, ExperimentListItem
+from ..schemas import AblationSummaryOut, ExperimentDetail, ExperimentListItem
 from ..services import metrics
 
 router = APIRouter()
@@ -10,6 +10,14 @@ router = APIRouter()
 @router.get("/metrics/experiments", response_model=list[ExperimentListItem])
 def experiments(_=Depends(get_current_user)):
     return metrics.list_experiments()
+
+
+@router.get("/metrics/ablation", response_model=AblationSummaryOut)
+def ablation(_=Depends(get_current_user)):
+    summary = metrics.get_ablation_summary()
+    if summary is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return summary
 
 
 @router.get("/metrics/experiments/{version}", response_model=ExperimentDetail)

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from .clock import utcnow as _now
 from .db import SessionLocal
+from .hazards import HAZARDS
 from .models import DataSource, Role, User, UserRole, WarningThreshold
 from .security import hash_password
 from .services import ingest
@@ -81,22 +82,26 @@ def seed_reference_data(session: Session) -> None:
                     created_at=_now(),
                 )
             )
-    for code, threshold_mm, level in THRESHOLDS:
-        exists = session.scalar(
-            select(WarningThreshold).where(
-                WarningThreshold.hazard_type == "RAINSTORM", WarningThreshold.code == code
-            )
-        )
-        if exists is None:
-            session.add(
-                WarningThreshold(
-                    hazard_type="RAINSTORM",
-                    code=code,
-                    threshold_mm=threshold_mm,
-                    level=level,
-                    is_active=True,
+    for spec in HAZARDS:
+        for t in spec["thresholds"]:
+            code = t["code"]
+            threshold_val = Decimal(str(t["value"]))
+            level = t.get("level") or code
+            exists = session.scalar(
+                select(WarningThreshold).where(
+                    WarningThreshold.hazard_type == spec["code"], WarningThreshold.code == code
                 )
             )
+            if exists is None:
+                session.add(
+                    WarningThreshold(
+                        hazard_type=spec["code"],
+                        code=code,
+                        threshold_mm=threshold_val,
+                        level=level,
+                        is_active=True,
+                    )
+                )
     session.commit()
 
 
@@ -123,6 +128,8 @@ def seed_users(session: Session, *, sync_passwords: bool = False) -> None:
             if sync_passwords:
                 user.password_hash = hash_password(password)
                 user.is_active = True
+                user.failed_login_count = 0
+                user.locked_until = None
             session.execute(
                 UserRole.__table__.insert().prefix_with("IGNORE").values(
                     user_id=user.id, role_id=role.id, granted_at=_now()
@@ -166,8 +173,8 @@ def main() -> None:
 
     with SessionLocal() as session:
         seed_reference_data(session)
-        import_sample(session, Path(args.sample))
         seed_users(session, sync_passwords=args.sync_demo_passwords)
+        import_sample(session, Path(args.sample))
     print("[seed] 完成")
 
 

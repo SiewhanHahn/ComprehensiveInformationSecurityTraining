@@ -119,17 +119,18 @@ def test_hazards_registry_contains_eight_entries(login):
     data = client.get("/api/v1/hazards").json()
 
     assert data["summary"]["total"] == 8
-    assert data["summary"]["implemented"] == 1
-    assert data["summary"]["framework"] == 7
+    assert data["summary"]["implemented"] == 4
+    assert data["summary"]["key"] == 4
+    assert data["summary"]["basic"] == 4
 
     codes = {item["code"] for item in data["hazards"]}
     assert codes == {
         "RAINSTORM",
         "TYPHOON",
-        "HEATWAVE",
-        "DROUGHT",
+        "SNOWSTORM",
         "THUNDERSTORM",
-        "FOG",
-        "FLASH_FLOOD",
-        "URBAN_WATERLOGGING",
+        "DROUGHT",
+        "HEATWAVE",
+        "COLD_WAVE",
+        "HAIL_WIND",
     }

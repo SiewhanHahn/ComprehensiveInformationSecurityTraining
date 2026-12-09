@@ -8,14 +8,14 @@
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import func, insert, or_, select, update
 from sqlalchemy.orm import Session
 
 from ..cities import ALL_CITIES, CITIES
 from ..clock import utcnow
 from ..hazards import HAZARDS
 from ..models import Notification, Warning
-from .subscriptions import subscriber_ids
+from .subscriptions import active_subscriptions, match_subscriptions, subscriber_ids
 
 NOTIFY_PUBLISHED = "WARNING_PUBLISHED"
 NOTIFY_WITHDRAWN = "WARNING_WITHDRAWN"
@@ -34,11 +34,17 @@ def dedupe_key(kind: str, public_id: str, user_id: int) -> str:
 
 def warning_summary(w: Warning) -> str:
     result = w.warning_result
-    if result is None:
-        return w.title
-    city = CITIES.get(result.city_code, result.city_code)
     hazard = HAZARD_NAMES.get(w.hazard_type, w.hazard_type)
-    return f"{city} {result.valid_date} {hazard}；四模式融合 {float(result.fused_mm):.1f}mm"
+    if result is not None:
+        city = CITIES.get(result.city_code, result.city_code)
+        return f"{city} {result.valid_date} {hazard}；四模式融合 {float(result.fused_mm):.1f}mm"
+    assessment = getattr(w, "hazard_assessment", None)
+    if assessment is not None:
+        return (
+            f"{assessment.city_name} {assessment.valid_date} {hazard}；"
+            f"{assessment.indicator_name} {float(assessment.indicator_value):.1f}{assessment.indicator_unit}"
+        )
+    return w.title
 
 
 def notify_users(
@@ -81,15 +87,24 @@ def notify_users(
     if not rows:
         return 0
     # rowcount 是真正插入的行数（被 IGNORE 掉的冲突行不计），与「新增条数」语义一致
-    result = db.execute(insert(Notification).values(rows).prefix_with("IGNORE"))
+    bind = db.get_bind()
+    prefix = "OR IGNORE" if bind is not None and bind.dialect.name == "sqlite" else "IGNORE"
+    result = db.execute(insert(Notification).values(rows).prefix_with(prefix))
     return int(result.rowcount or 0)
 
 
-def notify_warning(db: Session, w: Warning, kind: str) -> int:
+def notify_warning(db: Session, w: Warning, kind: str, *, user_ids: list[int] | None = None) -> int:
     """给匹配订阅的用户投递一条预警通知。"""
-    result = w.warning_result
-    city_code = result.city_code if result is not None else ALL_CITIES
-    user_ids = subscriber_ids(db, w.hazard_type, city_code)
+    if user_ids is None:
+        result = w.warning_result
+        assessment = getattr(w, "hazard_assessment", None)
+        if result is not None:
+            city_code = result.city_code
+        elif assessment is not None:
+            city_code = assessment.city_code
+        else:
+            city_code = ALL_CITIES
+        user_ids = subscriber_ids(db, w.hazard_type, city_code)
     # 标题列是 VARCHAR(200)，先把预警标题截到剩余长度再拼前缀，避免长标题被吃掉结尾
     prefix = f"{NOTIFICATION_TITLES[kind]}："
     return notify_users(
@@ -154,18 +169,34 @@ def mark_all_read(db: Session, user_id: int) -> int:
 
 
 def backfill_published(db: Session, *, hours: int, now: datetime) -> int:
-    """补投：最近 ``hours`` 小时内发布过、但订阅者还没收到通知的预警。
+    """补投：最近 ``hours`` 小时内发布或撤回、但订阅者还没收到对应通知的预警。
 
-    按 ``published_at``（发布事件）取数而不是当前状态：预警在两次扫描之间被撤回时，
-    仍然按顺序补上「发布」和「撤回」两条，避免订阅者收到一条自己从没见过的撤回通知。
+    按 ``published_at`` 或 ``withdrawn_at`` 窗口取数，确保更早发布但近期被撤回的预警也会进入补投；
+    若 ``withdrawn_at`` 不为空，则按顺序补上「发布」和「撤回」两条，避免订阅者收到一条从未见过的撤回通知。
     重复执行不会重复投递（``dedupe_key``）。
     """
     since = now - timedelta(hours=hours)
-    warnings = db.scalars(select(Warning).where(Warning.published_at >= since)).all()
+    warnings = db.scalars(
+        select(Warning).where(
+            or_(Warning.published_at >= since, Warning.withdrawn_at >= since)
+        )
+    ).all()
+    if not warnings:
+        return 0
+    subs = active_subscriptions(db)
     created = 0
     for w in warnings:
-        created += notify_warning(db, w, NOTIFY_PUBLISHED)
+        result = w.warning_result
+        assessment = getattr(w, "hazard_assessment", None)
+        if result is not None:
+            city_code = result.city_code
+        elif assessment is not None:
+            city_code = assessment.city_code
+        else:
+            city_code = ALL_CITIES
+        user_ids = match_subscriptions(subs, w.hazard_type, city_code)
+        created += notify_warning(db, w, NOTIFY_PUBLISHED, user_ids=user_ids)
         # withdrawn_at 只有 WITHDRAW 转换会写，等价于「当前状态是已撤回」
         if w.withdrawn_at is not None:
-            created += notify_warning(db, w, NOTIFY_WITHDRAWN)
+            created += notify_warning(db, w, NOTIFY_WITHDRAWN, user_ids=user_ids)
     return created

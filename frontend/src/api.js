@@ -8,7 +8,9 @@ const ERROR_ZH = {
   SELF_REVIEW_FORBIDDEN: '不能审核自己创建的预警',
   NOT_FOUND: '请求的资源不存在',
   PARTIAL_DATA: '数据不完整，无法创建正式预警',
-  THRESHOLD_NOT_REACHED: '融合值未达到所选阈值，无法创建预警',
+  THRESHOLD_NOT_REACHED: '研判指标值未达到所选阈值，无法创建预警',
+  HAZARD_MISMATCH: '预警灾种与研判快照不匹配',
+  HAZARD_NOT_KEY: '仅重点灾种支持创建正式预警',
   INVALID_STATE: '当前状态不允许此操作',
   INVALID_PARAMETER: '请求参数不合法',
   VALIDATION_ERROR: '请求参数不合法（请检查输入）',
@@ -20,7 +22,10 @@ const ERROR_ZH = {
   SELF_DISABLE_FORBIDDEN: '不能停用当前登录账号',
   SELF_ADMIN_REMOVAL_FORBIDDEN: '不能撤销当前登录账号的管理员角色',
   LAST_ADMIN_REQUIRED: '系统至少需要一名管理员',
-  SUBSCRIPTION_EXISTS: '该订阅已存在'
+  SUBSCRIPTION_EXISTS: '该订阅已存在',
+  LOGIN_RATE_LIMITED: '尝试过于频繁，请稍后再试',
+  METHOD_NOT_ALLOWED: '请求方法不被允许',
+  HTTP_ERROR: '请求失败'
 }
 
 // 仅缓存静态参考数据，避免页面切换时重复请求后端；认证/预警/审计不缓存。

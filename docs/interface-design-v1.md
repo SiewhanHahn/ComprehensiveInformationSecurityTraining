@@ -2,7 +2,7 @@
 
 ## 1. 范围与约定
 
-本文定义 MVP（暴雨端到端 + 七类扩展框架）的 HTTP 接口。接口契约以当前代码和运行中的 OpenAPI 文档为准；实现状态与运行验证状态分开记录，未运行验证的行为不表述为实测通过。
+本文定义当前系统（4 类重点灾种端到端闭环 + 4 类基本灾种在线预测 + 15 子集四模式消融实验）的 HTTP 接口。接口契约以当前代码和运行中的 OpenAPI 文档为准；实现状态与运行验证状态分开记录，未运行验证的行为不表述为实测通过。
 
 - Base URL：除健康检查外，其余路径均以 `/api/v1` 为前缀；健康检查为 `/health`、`/health/db`、`/health/redis`。
 - 数据格式：`application/json`；业务时间按 UTC 存储，前端按北京时间展示。
@@ -21,7 +21,7 @@
 }
 ```
 
-- 通用错误码：`400 INVALID_PARAMETER`、`401 UNAUTHENTICATED`、`403 FORBIDDEN`、`404 NOT_FOUND`、`409 INVALID_STATE`、`409 SUBSCRIPTION_EXISTS`、`422 VALIDATION_ERROR`、`429 LOGIN_RATE_LIMITED`、`500 INTERNAL_ERROR`、`503 DEPENDENCY_UNAVAILABLE`。
+- 通用错误码：`400 INVALID_PARAMETER`、`401 UNAUTHENTICATED`、`403 FORBIDDEN`、`404 NOT_FOUND`、`409 INVALID_STATE`、`409 SUBSCRIPTION_EXISTS`、`409 HAZARD_MISMATCH`、`409 HAZARD_NOT_KEY`、`413 TRIAL_TOO_LARGE`、`422 VALIDATION_ERROR`、`422 TRIAL_INVALID_JSON`、`429 LOGIN_RATE_LIMITED`、`500 INTERNAL_ERROR`、`503 DEPENDENCY_UNAVAILABLE`。
 - 所有业务接口（含未匹配路由的 404、请求体校验失败的 422，以及**未捕获异常**的 500）由 `backend/app/main.py` 全局异常处理统一输出上述结构；`request_id` 与响应头 `X-Request-ID` 一致。422 不返回字段级明细，只返回 `VALIDATION_ERROR`；500 只返回 `INTERNAL_ERROR`，异常栈写到服务端日志，不返回给客户端。`/health/db`、`/health/redis` 失败时同样走该结构（`503 DEPENDENCY_UNAVAILABLE`）。
 - 所有状态变更接口校验 CSRF Token（开发环境可关闭，生产式演示必须开启）。
 
@@ -103,16 +103,17 @@
 | --- | --- | --- | --- |
 | GET | `/metrics/experiments` | VIEWER 及以上 | 列出冻结的实验版本 |
 | GET | `/metrics/experiments/{version}` | VIEWER 及以上 | 返回基线/融合指标、样本量和限制说明 |
+| GET | `/metrics/ablation` | VIEWER 及以上 | 返回 2024 训练/2025 验证/2026 测试划分下 4 单模式 + 5 融合策略与 15 子集消融对比及负结果记录 |
 
-响应必须包含：测试年份、样本量、正类数、阈值、标签来源（ERA5 代理标签）、基线/融合的精确率、召回率、误报率、F1、AUC、自举区间。主结果固定为 10mm/24h 九城合并 F1 `0.7462 → 0.7900`。
+响应必须包含：测试年份、样本量、正类数、阈值、标签来源（ERA5 代理标签）、基线/融合的精确率、召回率、误报率、F1、AUC、PR-AUC、自举区间。主结果固定为 10mm/24h 九城合并 F1 `0.7462 → 0.7900`。
 
 ## 5. 预警流转
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| POST | `/warnings` | ANALYST/ADMIN | 基于回放结果创建草稿 |
-| GET | `/warnings` | 已登录 | 列表；支持 `?status=` 筛选；普通用户只返回已发布内容 |
-| GET | `/warnings/{public_id}` | 已登录 | 详情（含融合追溯）与可执行动作 |
+| POST | `/warnings` | ANALYST/ADMIN | 基于暴雨回放结果或重点灾种研判评估单（`hazard_assessment_id`）创建草稿 |
+| GET | `/warnings` | 已登录 | 列表；支持 `?status=` 与 `?hazard_type=` 筛选；普通用户只返回已发布内容 |
+| GET | `/warnings/{public_id}` | 已登录 | 详情（含融合追溯或重点灾种评估快照）与可执行动作 |
 | PATCH | `/warnings/{public_id}` | ANALYST/ADMIN（本人草稿） | 修改未提交草稿 |
 | POST | `/warnings/{public_id}/submit` | ANALYST/ADMIN（本人） | 提交审核，状态 `PENDING_REVIEW` |
 | POST | `/warnings/{public_id}/review` | REVIEWER/ADMIN | 批准/驳回，必须填写意见；不能审批自己创建的预警 |
@@ -146,9 +147,9 @@ DRAFT -> PENDING_REVIEW -> APPROVED -> PUBLISHED -> WITHDRAWN
 }
 ```
 
-创建时后端会重新执行同一回放计算并落库，不直接信任前端传入的融合值；`PARTIAL` 数据返回 `409 PARTIAL_DATA`；COMPLETE 但融合值未达到所选阈值（`risk_level` 为空）返回 `409 THRESHOLD_NOT_REACHED`。
+创建时：`RAINSTORM` 未提供 `hazard_assessment_id` 时，后端会重新执行同一回放计算并落库，`PARTIAL` 数据返回 `409 PARTIAL_DATA`，COMPLETE 但融合值未达到所选阈值返回 `409 THRESHOLD_NOT_REACHED`；若提供 `hazard_assessment_id`（用于 `TYPHOON`/`SNOWSTORM`/`THUNDERSTORM` 等重点灾种），后端校验该评估单归属重点灾种且与 `hazard_type` 一致（否则返回 `409 HAZARD_NOT_KEY` / `409 HAZARD_MISMATCH`）及风险等级非空后落库。
 
-`GET /warnings/{public_id}` 返回 `WarningDetailOut`，在列表字段基础上追加融合追溯（对外 API 只增不改，列表接口仍为 `WarningOut`）：
+`WarningOut` 在保留暴雨兼容字段（`fused_mm` 等）的同时包含多灾种展示字段（`hazard_type`、`hazard_assessment_id`、`city_name`、`indicator_name`、`indicator_unit`、`indicator_value`）。`GET /warnings/{public_id}` 返回 `WarningDetailOut`（`WarningOut` 子类，对外 API 只增不改），在融合追溯字段之外追加 `assessment`（重点灾种研判快照，含 `source_mode`、`payload_json` 与溯源说明）：
 
 ```json
 {
@@ -219,18 +220,24 @@ DRAFT -> PENDING_REVIEW -> APPROVED -> PUBLISHED -> WITHDRAWN
 
 写操作审计：`RESPONSE_TASK_CREATE`、`RESPONSE_TASK_ACK`、`RESPONSE_TASK_COMPLETE`、`RESPONSE_TASK_CLOSE`（预警撤回时系统自动关闭未完成任务，`actor_role = SYSTEM`）（资源类型 `response_task`），扫描升级写 `RESPONSE_TASK_ESCALATE`（`actor_role = SYSTEM`，只在真的升级了任务时写）。
 
-## 6. 监测、灾种、审计与健康检查
+## 6. 监测、多灾种工作台、审计与健康检查
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/monitor/status` | 已登录 | 数据源、数据集、记录量、覆盖完整性（历史快照） |
-| GET | `/hazards` | 已登录 | 八类灾种注册表与实现状态汇总 |
+| GET | `/hazards` | 已登录 | 八类灾种目录（4 个 `KEY` + 4 个 `BASIC`）、阈值定义与能力汇总 |
+| GET | `/hazards/{code}/cases` | 已登录 | 重点灾种（`RAINSTORM`/`TYPHOON`/`SNOWSTORM`/`THUNDERSTORM`）可溯源历史案例 |
+| POST | `/hazards/{code}/trial?threshold_code=` | ANALYST/ADMIN | 重点灾种外部 JSON（≤256 KiB）只读试算；返回逐行判定并加 `Cache-Control: no-store`，写 `HAZARD_TRIAL` 审计 |
+| POST | `/hazards/{code}/assessments` | ANALYST/ADMIN | 将重点灾种历史案例或达标试算行保存为持久化研判评估单，写 `HAZARD_ASSESSMENT_CREATE` 审计 |
+| GET | `/hazards/assessments/{assessment_id}` | ANALYST/REVIEWER/ADMIN | 查询重点灾种评估单明细（`VIEWER` 返回 `403 FORBIDDEN`） |
+| GET | `/hazards/{code}/presets` | 已登录 | 获取基本预测灾种（`DROUGHT`/`HEATWAVE`/`COLD_WAVE`/`HAIL_WIND`）输入字段元数据与 `NORMAL`/`BOUNDARY`/`HIGH_RISK` 情景预设 |
+| POST | `/hazards/{code}/predict` | ANALYST/ADMIN | 基本预测灾种在线参数预测（strict JSON/Decimal HALF_UP，不写入正式预警表，`Cache-Control: no-store`），写 `HAZARD_PREDICT` 审计 |
 | GET | `/audit-logs?page=&page_size=` | ADMIN | 按时间倒序分页；只读，不提供删除/修改 |
 | GET | `/health` | 公开 | 进程存活 |
 | GET | `/health/db` | 公开 | 数据库连通性；不可用时返回 503，不泄露 DSN |
 | GET | `/health/redis` | 公开 | Redis 连通性；不可用时返回 503 |
 
-审计记录至少覆盖登录成功/失败、登出、用户/角色变更、数据导入、融合运行、草稿创建/修改、提交、审批、发布、撤回、反馈和权限拒绝。用户管理成功操作使用 `USER_CREATE`、`USER_STATUS_CHANGE`、`USER_ROLES_CHANGE`、`USER_PASSWORD_RESET`；资源类型为 `USER`，并记录管理员、原因、请求 ID 和客户端 IP。
+审计记录覆盖登录成功/失败、登出、用户/角色变更、数据导入、融合运行、试算与多灾种研判/预测（`REPLAY_TRIAL`、`HAZARD_TRIAL`、`HAZARD_ASSESSMENT_CREATE`、`HAZARD_PREDICT`）、草稿创建/修改、提交、审批、发布、撤回、反馈、通知订阅/任务流转与权限拒绝。用户管理成功操作使用 `USER_CREATE`、`USER_STATUS_CHANGE`、`USER_ROLES_CHANGE`、`USER_PASSWORD_RESET`；资源类型包括 `user`、`warning`、`hazard`、`hazard_assessment`、`replay`、`subscription`、`response_task` 等，并记录操作者、原因、请求 ID 和客户端 IP。
 
 ## 7. 前端页面映射
 
@@ -239,12 +246,12 @@ DRAFT -> PENDING_REVIEW -> APPROVED -> PUBLISHED -> WITHDRAWN
 | 登录页 | `/auth/login`、`/auth/me` |
 | 总览页 | `/cities`、`/warnings`、`/metrics/experiments` |
 | 数据监测页 | `/monitor/status` |
-| 历史回放页 | `/cities`、`/replay` |
-| 指标对比页 | `/metrics/experiments`、`/metrics/experiments/{version}` |
-| 预警管理页 | `GET /warnings?status=`、`POST /warnings`、`/submit` |
-| 预警详情页 | `GET /warnings/{public_id}`、`/feedback`、`/submit`、`/review`、`/publish`、`/withdraw` |
+| 历史回放页 | `/cities`、`/replay`、`/replay/trial` |
+| 指标对比页 | `/metrics/experiments`、`/metrics/experiments/{version}`、`/metrics/ablation` |
+| 预警管理页 | `GET /warnings?status=&hazard_type=`、`POST /warnings`、`/submit`、`GET /hazards/assessments/{id}` |
+| 预警详情页 | `GET /warnings/{public_id}`、`/feedback`、`/submit`、`/review`、`/publish`、`/withdraw`、`/response-tasks?warning=` |
 | 审核工作台 | `GET /warnings?status=PENDING_REVIEW`、`?status=APPROVED`、`/review`、`/publish` |
-| 灾种覆盖页 | `/hazards` |
+| 多灾种工作台（`/hazards`） | `GET /hazards`、`GET /hazards/{code}/cases`、`POST /hazards/{code}/trial`、`POST /hazards/{code}/assessments`、`GET /hazards/{code}/presets`、`POST /hazards/{code}/predict` |
 | 通知中心 | `/notifications` 路由；`GET /notifications`、`/notifications/unread-count`、`/notifications/{id}/read`、`/notifications/read-all`、`GET/POST /subscriptions`、`DELETE /subscriptions/{id}`；顶栏铃铛在挂载、切页、标签页回到前台时刷新未读数（不轮询） |
 | 任务看板 | `/tasks` 路由（ANALYST/REVIEWER/ADMIN）；`GET /response-tasks`、`/response-tasks/{id}/ack`、`/response-tasks/{id}/complete` |
 | 审计页 | `/audit-logs` |
@@ -254,4 +261,17 @@ DRAFT -> PENDING_REVIEW -> APPROVED -> PUBLISHED -> WITHDRAWN
 
 ## 8. 实现状态
 
-用户管理路由、Pydantic 输入边界、服务端 ADMIN/RBAC、CSRF 中间件、USER_* 审计调用、`/users` 前端路由与页面已落在代码中；本文不替代运行验证，接口联调、停用/重启 Session 语义和浏览器流程的实测结果由 `docs/test-report-v1.md` 记录。其余接口的实现/验证状态同样以代码和测试报告分别核对。
+8 类灾种接口、多算法消融汇总接口、用户管理、Pydantic 输入边界、服务端 RBAC、CSRF 中间件与前端全路由均已实现并在 Ubuntu VM Docker Compose 环境下完成集成实测与浏览器验收；详细证据见 `docs/test-report-v1.md`。
+<a id="trial"></a>
+
+## 外部城市试算（C，无迁移）
+
+`POST /api/v1/replay/trial?threshold_code=HEAVY`。需要 ANALYST 或 ADMIN 的会话及 `X-CSRF-Token`；`threshold_code` 在查询串（MODERATE / HEAVY / STORM），请求体**直接为文件内容**，不包 `dataset`、不用 multipart。`Content-Type: application/json`。
+
+```json
+{"schema_version":1,"lead_hours":24,"rows":[{"city":"南京","valid_date":"2026-10-03","models":{"ecmwf_ifs025":2.1,"gfs_global":5.2,"icon_global":3.3,"gem_global":13.0},"reference_mm":5.4,"reference_type":"ERA5_PROXY"}]}
+```
+
+- UTF-8，≤256 KiB，1–200 条；城市名不受内置九城限制，UTC 日期必须为 `YYYY-MM-DD`；同城市同日期不重复，未知列整批拒绝。四路必须齐全，数值 0–2000 mm、最多三位小数，不接受数字字符串。可省略两列参考值，或同时给出数值和 `ERA5_PROXY` / `STATION_OBS`。
+- 200 返回 `threshold_mm` 和原顺序的 `rows`：城市/日期、四路 `models`、ECMWF `baseline_mm`、`fused_mm` 及两者的 `*_hit`、可空的 `reference_mm/reference_type/reference_hit`。等权均值用 Decimal 半入到三位小数后按 `>=` 判定；参考值不参与计算。响应禁止缓存。
+- 未登录 401；角色或 CSRF 不合规 403；阈值不存在 404；字节数超限 413；格式或行不合法 422（`error.message` 给出行和字段）。试算不写预报、观测、数据集、预警或实验结果；成功只记录 `REPLAY_TRIAL` 元数据审计。

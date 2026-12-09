@@ -43,10 +43,11 @@ def create_warning(
 @router.get("/warnings", response_model=list[WarningOut])
 def list_warnings(
     status: str | None = Query(None),
+    hazard_type: str | None = Query(None),
     db: Session = Depends(get_db),
     current: CurrentUser = Depends(get_current_user),
 ):
-    return svc.to_out_list(db, svc.list_warnings(db, current, status))
+    return svc.to_out_list(db, svc.list_warnings(db, current, status, hazard_type))
 
 
 @router.get("/warnings/{public_id}", response_model=WarningDetailOut)

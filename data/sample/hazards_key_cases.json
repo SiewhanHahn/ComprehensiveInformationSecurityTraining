@@ -1,0 +1,346 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-12-09T03:11:38+00:00",
+  "attribution": "Weather data by Open-Meteo; Copernicus ERA5 & numerical forecast outputs (CC-BY 4.0).",
+  "note": "仅覆盖 3 个新增重点灾种的离线可溯源典型历史病例（暴雨请查看 replay_sample.json 与 9 城市消融缓存）。",
+  "cases": {
+    "TYPHOON": [
+      {
+        "case_id": "TYPHOON-20240906-HAIKOU",
+        "hazard_type": "TYPHOON",
+        "city_code": "HAIKOU",
+        "city_name": "海口",
+        "latitude": 20.04,
+        "longitude": 110.2,
+        "valid_date": "2024-09-06",
+        "event_note": "2024年第11号超强台风“摩羯”登陆影响海南",
+        "source_mode": "ERA5_ARCHIVE",
+        "indicator_name": "10 米最大风速",
+        "indicator_unit": "m/s",
+        "indicator_value": 29.73,
+        "risk_level": "YELLOW",
+        "suggested_threshold_code": "YELLOW",
+        "auxiliary": {
+          "wind_gusts_10m_max_ms": 54.4,
+          "precipitation_sum_mm": 127.3,
+          "min_pressure_msl_hpa": 948.0
+        },
+        "provenance": {
+          "provider": "Open-Meteo Archive (Copernicus ERA5)",
+          "proxy_disclaimer": "ERA5 再分析网格代理值，非气象站实测风速，也不替代官方台风预警。",
+          "url": "https://archive-api.open-meteo.com/v1/archive?latitude=20.04&longitude=110.20&start_date=2024-09-05&end_date=2024-09-07&daily=wind_speed_10m_max%2Cwind_gusts_10m_max%2Cprecipitation_sum&hourly=pressure_msl&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "94c6ae82d895dad5735063fb288d29ca7c95ba6a64615f546d8a63afc3c3cff1",
+          "retrieved_at_utc": "2026-12-09T03:11:20+00:00"
+        }
+      },
+      {
+        "case_id": "TYPHOON-20240906-ZHANJIANG",
+        "hazard_type": "TYPHOON",
+        "city_code": "ZHANJIANG",
+        "city_name": "湛江",
+        "latitude": 21.27,
+        "longitude": 110.36,
+        "valid_date": "2024-09-06",
+        "event_note": "2024年台风“摩羯”影响粤西沿海",
+        "source_mode": "ERA5_ARCHIVE",
+        "indicator_name": "10 米最大风速",
+        "indicator_unit": "m/s",
+        "indicator_value": 18.41,
+        "risk_level": "BLUE",
+        "suggested_threshold_code": "BLUE",
+        "auxiliary": {
+          "wind_gusts_10m_max_ms": 32.7,
+          "precipitation_sum_mm": 86.5,
+          "min_pressure_msl_hpa": 988.2
+        },
+        "provenance": {
+          "provider": "Open-Meteo Archive (Copernicus ERA5)",
+          "proxy_disclaimer": "ERA5 再分析网格代理值，非气象站实测风速，也不替代官方台风预警。",
+          "url": "https://archive-api.open-meteo.com/v1/archive?latitude=21.27&longitude=110.36&start_date=2024-09-05&end_date=2024-09-07&daily=wind_speed_10m_max%2Cwind_gusts_10m_max%2Cprecipitation_sum&hourly=pressure_msl&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "7a4d411287c39cecbfb8d6718ec1f021ad8d7b674ba33e45f6f13e53eba27eb1",
+          "retrieved_at_utc": "2026-12-09T03:11:21+00:00"
+        }
+      },
+      {
+        "case_id": "TYPHOON-20240916-SHANGHAI",
+        "hazard_type": "TYPHOON",
+        "city_code": "SHANGHAI",
+        "city_name": "上海",
+        "latitude": 31.23,
+        "longitude": 121.47,
+        "valid_date": "2024-09-15",
+        "event_note": "2024年第13号台风“贝碧嘉”影响上海",
+        "source_mode": "ERA5_ARCHIVE",
+        "indicator_name": "10 米最大风速",
+        "indicator_unit": "m/s",
+        "indicator_value": 15.62,
+        "risk_level": null,
+        "suggested_threshold_code": null,
+        "auxiliary": {
+          "wind_gusts_10m_max_ms": 24.4,
+          "precipitation_sum_mm": 15.9,
+          "min_pressure_msl_hpa": 992.9
+        },
+        "provenance": {
+          "provider": "Open-Meteo Archive (Copernicus ERA5)",
+          "proxy_disclaimer": "ERA5 再分析网格代理值，非气象站实测风速，也不替代官方台风预警。",
+          "url": "https://archive-api.open-meteo.com/v1/archive?latitude=31.23&longitude=121.47&start_date=2024-09-15&end_date=2024-09-17&daily=wind_speed_10m_max%2Cwind_gusts_10m_max%2Cprecipitation_sum&hourly=pressure_msl&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "8ab1e8ddc65c81b58c021ba24c75bce16e27ac6a4bcae42f8a4184c065117485",
+          "retrieved_at_utc": "2026-12-09T03:11:23+00:00"
+        }
+      },
+      {
+        "case_id": "TYPHOON-20240725-FUZHOU",
+        "hazard_type": "TYPHOON",
+        "city_code": "FUZHOU",
+        "city_name": "福州",
+        "latitude": 26.07,
+        "longitude": 119.3,
+        "valid_date": "2024-07-25",
+        "event_note": "2024年第3号台风“格美”登陆福建",
+        "source_mode": "ERA5_ARCHIVE",
+        "indicator_name": "10 米最大风速",
+        "indicator_unit": "m/s",
+        "indicator_value": 9.3,
+        "risk_level": null,
+        "suggested_threshold_code": null,
+        "auxiliary": {
+          "wind_gusts_10m_max_ms": 19.6,
+          "precipitation_sum_mm": 107.5,
+          "min_pressure_msl_hpa": 978.1
+        },
+        "provenance": {
+          "provider": "Open-Meteo Archive (Copernicus ERA5)",
+          "proxy_disclaimer": "ERA5 再分析网格代理值，非气象站实测风速，也不替代官方台风预警。",
+          "url": "https://archive-api.open-meteo.com/v1/archive?latitude=26.07&longitude=119.30&start_date=2024-07-24&end_date=2024-07-26&daily=wind_speed_10m_max%2Cwind_gusts_10m_max%2Cprecipitation_sum&hourly=pressure_msl&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "8b628479258c376f2f5dd4930d697d90e707e938bebb38f9e047112ad4ad5aad",
+          "retrieved_at_utc": "2026-12-09T03:11:24+00:00"
+        }
+      }
+    ],
+    "SNOWSTORM": [
+      {
+        "case_id": "SNOWSTORM-20231106-HARBIN",
+        "hazard_type": "SNOWSTORM",
+        "city_code": "HARBIN",
+        "city_name": "哈尔滨",
+        "latitude": 45.8,
+        "longitude": 126.53,
+        "valid_date": "2023-11-06",
+        "event_note": "2023年11月上旬东北特大暴雪过程（哈尔滨）",
+        "source_mode": "ERA5_ARCHIVE",
+        "indicator_name": "24 小时累计降雪量",
+        "indicator_unit": "cm",
+        "indicator_value": 14.14,
+        "risk_level": "YELLOW",
+        "suggested_threshold_code": "YELLOW",
+        "auxiliary": {
+          "temperature_2m_min_c": -10.6,
+          "wind_speed_10m_max_ms": 11.74,
+          "precipitation_sum_mm": 20.2
+        },
+        "provenance": {
+          "provider": "Open-Meteo Archive (Copernicus ERA5)",
+          "proxy_disclaimer": "ERA5 再分析网格代理值，非气象站雪深观测真值，仅用于教学研判。",
+          "url": "https://archive-api.open-meteo.com/v1/archive?latitude=45.80&longitude=126.53&start_date=2023-11-05&end_date=2023-11-07&daily=snowfall_sum%2Ctemperature_2m_min%2Cwind_speed_10m_max%2Cprecipitation_sum&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "362886ed893d6b559a233ec4912d45dd17f1d230d191ddecae8151be27de9325",
+          "retrieved_at_utc": "2026-12-09T03:11:26+00:00"
+        }
+      },
+      {
+        "case_id": "SNOWSTORM-20231106-CHANGCHUN",
+        "hazard_type": "SNOWSTORM",
+        "city_code": "CHANGCHUN",
+        "city_name": "长春",
+        "latitude": 43.82,
+        "longitude": 125.32,
+        "valid_date": "2023-11-06",
+        "event_note": "2023年11月上旬东北强降雪过程（长春）",
+        "source_mode": "ERA5_ARCHIVE",
+        "indicator_name": "24 小时累计降雪量",
+        "indicator_unit": "cm",
+        "indicator_value": 7.63,
+        "risk_level": "BLUE",
+        "suggested_threshold_code": "BLUE",
+        "auxiliary": {
+          "temperature_2m_min_c": -12.0,
+          "wind_speed_10m_max_ms": 9.93,
+          "precipitation_sum_mm": 13.0
+        },
+        "provenance": {
+          "provider": "Open-Meteo Archive (Copernicus ERA5)",
+          "proxy_disclaimer": "ERA5 再分析网格代理值，非气象站雪深观测真值，仅用于教学研判。",
+          "url": "https://archive-api.open-meteo.com/v1/archive?latitude=43.82&longitude=125.32&start_date=2023-11-05&end_date=2023-11-07&daily=snowfall_sum%2Ctemperature_2m_min%2Cwind_speed_10m_max%2Cprecipitation_sum&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "4125887b5d251b5bb777bd0f6ffff73902f6aa4c70c23372d3d6253681ee39b0",
+          "retrieved_at_utc": "2026-12-09T03:11:27+00:00"
+        }
+      },
+      {
+        "case_id": "SNOWSTORM-20231221-YANTAI",
+        "hazard_type": "SNOWSTORM",
+        "city_code": "YANTAI",
+        "city_name": "烟台",
+        "latitude": 37.46,
+        "longitude": 121.45,
+        "valid_date": "2023-12-20",
+        "event_note": "2023年12月山东半岛冷流暴雪过程（烟台）",
+        "source_mode": "ERA5_ARCHIVE",
+        "indicator_name": "24 小时累计降雪量",
+        "indicator_unit": "cm",
+        "indicator_value": 2.66,
+        "risk_level": null,
+        "suggested_threshold_code": null,
+        "auxiliary": {
+          "temperature_2m_min_c": -9.7,
+          "wind_speed_10m_max_ms": 6.04,
+          "precipitation_sum_mm": 3.8
+        },
+        "provenance": {
+          "provider": "Open-Meteo Archive (Copernicus ERA5)",
+          "proxy_disclaimer": "ERA5 再分析网格代理值，非气象站雪深观测真值，仅用于教学研判。",
+          "url": "https://archive-api.open-meteo.com/v1/archive?latitude=37.46&longitude=121.45&start_date=2023-12-20&end_date=2023-12-22&daily=snowfall_sum%2Ctemperature_2m_min%2Cwind_speed_10m_max%2Cprecipitation_sum&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "aed023ce3ab5f44cb8995ed30c8ac39b932fbe16fe7845477d5ae37e43af8c5a",
+          "retrieved_at_utc": "2026-12-09T03:11:29+00:00"
+        }
+      },
+      {
+        "case_id": "SNOWSTORM-20240203-WUHAN",
+        "hazard_type": "SNOWSTORM",
+        "city_code": "WUHAN",
+        "city_name": "武汉",
+        "latitude": 30.59,
+        "longitude": 114.31,
+        "valid_date": "2024-02-03",
+        "event_note": "2024年2月初江汉平原低温雨雪冰冻过程（武汉）",
+        "source_mode": "ERA5_ARCHIVE",
+        "indicator_name": "24 小时累计降雪量",
+        "indicator_unit": "cm",
+        "indicator_value": 9.8,
+        "risk_level": "BLUE",
+        "suggested_threshold_code": "BLUE",
+        "auxiliary": {
+          "temperature_2m_min_c": -1.7,
+          "wind_speed_10m_max_ms": 5.67,
+          "precipitation_sum_mm": 20.0
+        },
+        "provenance": {
+          "provider": "Open-Meteo Archive (Copernicus ERA5)",
+          "proxy_disclaimer": "ERA5 再分析网格代理值，非气象站雪深观测真值，仅用于教学研判。",
+          "url": "https://archive-api.open-meteo.com/v1/archive?latitude=30.59&longitude=114.31&start_date=2024-02-02&end_date=2024-02-04&daily=snowfall_sum%2Ctemperature_2m_min%2Cwind_speed_10m_max%2Cprecipitation_sum&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "8a32eca376dfd912e89e2b3028bbd5a8e4fe45c2a3336bf2815e5ae61aa7cbfb",
+          "retrieved_at_utc": "2026-12-09T03:11:30+00:00"
+        }
+      }
+    ],
+    "THUNDERSTORM": [
+      {
+        "case_id": "THUNDERSTORM-20240420-GUANGZHOU",
+        "hazard_type": "THUNDERSTORM",
+        "city_code": "GUANGZHOU",
+        "city_name": "广州",
+        "latitude": 23.13,
+        "longitude": 113.26,
+        "valid_date": "2024-04-19",
+        "event_note": "2024年4月华南前汛期强对流雷雨天气（广州）",
+        "source_mode": "PREVIOUS_RUNS_FORECAST",
+        "indicator_name": "日最大对流有效位能 (CAPE)",
+        "indicator_unit": "J/kg",
+        "indicator_value": 1540.0,
+        "risk_level": "BLUE",
+        "suggested_threshold_code": "BLUE",
+        "auxiliary": {
+          "daily_precip_sum_mm": 24.5,
+          "max_wind_gusts_10m_ms": 16.6
+        },
+        "provenance": {
+          "provider": "Open-Meteo Previous Runs (Hourly Forecast)",
+          "proxy_disclaimer": "数值模式预报强对流指标，非闪电定位网实测数据，仅用于教学风险判定。",
+          "url": "https://previous-runs-api.open-meteo.com/v1/forecast?latitude=23.13&longitude=113.26&start_date=2024-04-19&end_date=2024-04-21&hourly=cape%2Cprecipitation%2Cwind_gusts_10m&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "b143d1034db2b86e148c1105cab89d757fc99f00211b347268afd9c6a4d3a15f",
+          "retrieved_at_utc": "2026-12-09T03:11:32+00:00"
+        }
+      },
+      {
+        "case_id": "THUNDERSTORM-20240331-NANCHANG",
+        "hazard_type": "THUNDERSTORM",
+        "city_code": "NANCHANG",
+        "city_name": "南昌",
+        "latitude": 28.68,
+        "longitude": 115.86,
+        "valid_date": "2024-03-30",
+        "event_note": "2024年3月底江南强对流大风雷暴过程（南昌）",
+        "source_mode": "PREVIOUS_RUNS_FORECAST",
+        "indicator_name": "日最大对流有效位能 (CAPE)",
+        "indicator_unit": "J/kg",
+        "indicator_value": 740.0,
+        "risk_level": null,
+        "suggested_threshold_code": null,
+        "auxiliary": {
+          "daily_precip_sum_mm": 21.5,
+          "max_wind_gusts_10m_ms": 10.0
+        },
+        "provenance": {
+          "provider": "Open-Meteo Previous Runs (Hourly Forecast)",
+          "proxy_disclaimer": "数值模式预报强对流指标，非闪电定位网实测数据，仅用于教学风险判定。",
+          "url": "https://previous-runs-api.open-meteo.com/v1/forecast?latitude=28.68&longitude=115.86&start_date=2024-03-30&end_date=2024-04-01&hourly=cape%2Cprecipitation%2Cwind_gusts_10m&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "82ac685d17e2a9dcf553c2682c1f122b4b1fee94606d3a9f1bb6417da57a0953",
+          "retrieved_at_utc": "2026-12-09T03:11:33+00:00"
+        }
+      },
+      {
+        "case_id": "THUNDERSTORM-20240416-CHANGSHA",
+        "hazard_type": "THUNDERSTORM",
+        "city_code": "CHANGSHA",
+        "city_name": "长沙",
+        "latitude": 28.23,
+        "longitude": 112.94,
+        "valid_date": "2024-04-15",
+        "event_note": "2024年4月中旬湘中强对流雷电过程（长沙）",
+        "source_mode": "PREVIOUS_RUNS_FORECAST",
+        "indicator_name": "日最大对流有效位能 (CAPE)",
+        "indicator_unit": "J/kg",
+        "indicator_value": 2900.0,
+        "risk_level": "YELLOW",
+        "suggested_threshold_code": "YELLOW",
+        "auxiliary": {
+          "daily_precip_sum_mm": 18.5,
+          "max_wind_gusts_10m_ms": 12.4
+        },
+        "provenance": {
+          "provider": "Open-Meteo Previous Runs (Hourly Forecast)",
+          "proxy_disclaimer": "数值模式预报强对流指标，非闪电定位网实测数据，仅用于教学风险判定。",
+          "url": "https://previous-runs-api.open-meteo.com/v1/forecast?latitude=28.23&longitude=112.94&start_date=2024-04-15&end_date=2024-04-17&hourly=cape%2Cprecipitation%2Cwind_gusts_10m&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "549f50e9c863c34c760b734a00f9abf6356f7d43e35e3b9d06a6524ec74b70bb",
+          "retrieved_at_utc": "2026-12-09T03:11:36+00:00"
+        }
+      },
+      {
+        "case_id": "THUNDERSTORM-20240720-HANGZHOU",
+        "hazard_type": "THUNDERSTORM",
+        "city_code": "HANGZHOU",
+        "city_name": "杭州",
+        "latitude": 30.27,
+        "longitude": 120.15,
+        "valid_date": "2024-07-21",
+        "event_note": "2024年盛夏午后热对流强雷暴过程（杭州）",
+        "source_mode": "PREVIOUS_RUNS_FORECAST",
+        "indicator_name": "日最大对流有效位能 (CAPE)",
+        "indicator_unit": "J/kg",
+        "indicator_value": 3610.0,
+        "risk_level": "ORANGE",
+        "suggested_threshold_code": "ORANGE",
+        "auxiliary": {
+          "daily_precip_sum_mm": 0.0,
+          "max_wind_gusts_10m_ms": 7.1
+        },
+        "provenance": {
+          "provider": "Open-Meteo Previous Runs (Hourly Forecast)",
+          "proxy_disclaimer": "数值模式预报强对流指标，非闪电定位网实测数据，仅用于教学风险判定。",
+          "url": "https://previous-runs-api.open-meteo.com/v1/forecast?latitude=30.27&longitude=120.15&start_date=2024-07-19&end_date=2024-07-21&hourly=cape%2Cprecipitation%2Cwind_gusts_10m&wind_speed_unit=ms&timezone=GMT",
+          "sha256_response": "df7d8922d59f44371083319f513390cdfc70eade9a72147a756eb364ef1f6e48",
+          "retrieved_at_utc": "2026-12-09T03:11:38+00:00"
+        }
+      }
+    ]
+  }
+}
