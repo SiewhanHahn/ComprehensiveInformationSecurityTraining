@@ -54,7 +54,7 @@
               </tr></tbody>
             </table>
           </div>
-          <PaginationBar :page="page" :page-size="pageSize" :has-next="page * pageSize < total" :loading="loading || !!busy" @change="load" />
+          <PaginationBar :page="page" :page-size="pageSize" :total="total" :has-next="page * pageSize < total" :loading="loading || !!busy" @change="load" />
         </template>
       </section>
     </div>

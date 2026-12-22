@@ -385,6 +385,119 @@ export function chinaMap(points, view = {}) {
   }
 }
 
+export function worldLandMap(points, view = {}) {
+  const theme = currentTheme()
+  const signalColors = getSignalColors(theme)
+  const warningCities = points.filter((p) => (p.count || 0) > 0)
+  const liveOnlyCities = points.filter((p) => !(p.count > 0) && (p.liveRunCount || 0) > 0)
+  const monitorCities = points.filter((p) => !(p.count > 0) && !(p.liveRunCount > 0))
+  const toData = (list, defaultColor) =>
+    list.map((p) => ({
+      name: p.name,
+      value: [p.lon, p.lat, p.count || 0, p.liveRunCount || 0],
+      risk: p.risk || null,
+      itemStyle: { color: (p.risk && signalColors[p.risk]) || defaultColor }
+    }))
+
+  return {
+    ...baseConfig(theme),
+    tooltip: {
+      ...getTooltipStyle(theme),
+      trigger: 'item',
+      formatter: (p) => {
+        if (!p.data || !Array.isArray(p.value)) return p.name || ''
+        const [lon, lat, warnCount, runCount] = p.value
+        const lines = [
+          `${p.name}（${Number(lat).toFixed(2)}°, ${Number(lon).toFixed(2)}°）`,
+          `预警记录：${warnCount} 条`,
+          `最高信号：${RISK_LABEL[p.data.risk] || '无'}`
+        ]
+        if (runCount > 0) {
+          lines.push(`实时预测批次：${runCount} 次`)
+        }
+        return lines.join('<br/>')
+      }
+    },
+    geo: {
+      map: 'world-land',
+      roam: true,
+      silent: true,
+      scaleLimit: { min: 0.9, max: 8.0 },
+      zoom: view.zoom ?? 1.15,
+      center: view.center ?? [20, 20],
+      label: { show: false },
+      itemStyle: {
+        areaColor: theme.mapArea,
+        borderColor: theme.mapBorder,
+        borderWidth: 0.6,
+        shadowColor: theme.mapShadow,
+        shadowBlur: 8
+      },
+      emphasis: { disabled: true },
+      select: { disabled: true }
+    },
+    series: [
+      {
+        name: '预警城市',
+        type: 'effectScatter',
+        coordinateSystem: 'geo',
+        zlevel: 3,
+        rippleEffect: appearance.reducedMotion
+          ? { scale: 1, brushType: 'stroke' }
+          : { scale: 2.3, brushType: 'stroke' },
+        symbolSize: (val) => Math.min(20, 8 + Math.sqrt(val[2] || 0) * 3),
+        label: {
+          show: true,
+          position: 'right',
+          formatter: (p) => p.name,
+          color: theme.text,
+          fontSize: 11,
+          fontWeight: 500
+        },
+        labelLayout: { hideOverlap: true },
+        data: toData(warningCities, theme.cyan)
+      },
+      {
+        name: '实时预测城市',
+        type: 'effectScatter',
+        coordinateSystem: 'geo',
+        zlevel: 2,
+        rippleEffect: appearance.reducedMotion
+          ? { scale: 1, brushType: 'stroke' }
+          : { scale: 1.9, brushType: 'stroke' },
+        symbolSize: (val) => Math.min(16, 8 + Math.sqrt(val[3] || 1) * 2),
+        label: {
+          show: true,
+          position: 'right',
+          formatter: (p) => p.name,
+          color: theme.blue,
+          fontSize: 11,
+          fontWeight: 500
+        },
+        labelLayout: { hideOverlap: true },
+        data: toData(liveOnlyCities, theme.blue)
+      },
+      {
+        name: '监测城市',
+        type: 'scatter',
+        coordinateSystem: 'geo',
+        zlevel: 1,
+        symbolSize: 6,
+        itemStyle: { color: theme.cyan, opacity: 0.65 },
+        label: {
+          show: true,
+          position: 'right',
+          formatter: (p) => p.name,
+          color: theme.muted,
+          fontSize: 11
+        },
+        labelLayout: { hideOverlap: true },
+        data: toData(monitorCities, theme.cyan)
+      }
+    ]
+  }
+}
+
 export function leaveOneOutBar(rows) {
   const theme = currentTheme()
   const items = [...rows].sort((a, b) => a.contribution_points - b.contribution_points)

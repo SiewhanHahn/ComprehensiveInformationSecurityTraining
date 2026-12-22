@@ -97,6 +97,9 @@ export async function apiFetch(path, options = {}) {
     if (cacheable && data !== null) {
       getCache.set(url, { data, expires: Date.now() + GET_CACHE_TTL_MS })
     }
+    if (typeof options.onResponse === 'function') {
+      options.onResponse(resp)
+    }
     return data
   })()
 

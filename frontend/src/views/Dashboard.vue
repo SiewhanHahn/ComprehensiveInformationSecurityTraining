@@ -119,14 +119,35 @@
       <ChartPanel
         ref="mapChartRef"
         title="城市态势"
-        subtitle="十城（含南京）预警分布 · 支持滚轮/按钮缩放与拖拽平移"
+        :subtitle="mapSubtitle"
         :option="mapOption"
         :height="416"
-        aria-label="中国地图，十城预警分布"
+        :aria-label="mapScope === 'world' ? '全球陆地轮廓地图，库内城市分布' : '中国地图，十城预警分布'"
         @georoam="onMapGeoRoam"
       >
         <template #overlay>
           <div class="map-glass-pill">
+            <div class="map-scope-switch" role="group" aria-label="地图范围切换">
+              <button
+                type="button"
+                class="map-scope-btn"
+                :class="{ 'is-active': mapScope === 'china' }"
+                :aria-pressed="mapScope === 'china'"
+                @click="setMapScope('china')"
+              >
+                中国
+              </button>
+              <button
+                type="button"
+                class="map-scope-btn"
+                :class="{ 'is-active': mapScope === 'world' }"
+                :aria-pressed="mapScope === 'world'"
+                @click="setMapScope('world')"
+              >
+                全球
+              </button>
+            </div>
+            <span class="map-pill-divider" aria-hidden="true"></span>
             <button
               type="button"
               class="map-pill-btn"
@@ -149,13 +170,13 @@
             <span class="map-zoom-readout mono" aria-live="polite">{{ mapZoomLabel }}</span>
           </div>
 
-          <div class="map-glass-controls" role="group" aria-label="中国地图缩放控制">
+          <div class="map-glass-controls" role="group" :aria-label="mapScope === 'world' ? '全球地图缩放控制' : '中国地图缩放控制'">
             <button
               type="button"
               class="map-ctrl-btn"
-              aria-label="放大中国地图"
+              aria-label="放大地图"
               title="放大"
-              :disabled="mapZoom >= MAP_MAX_ZOOM - 0.01"
+              :disabled="mapZoom >= currentMapMaxZoom - 0.01"
               @click="zoomInMap"
             >
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -166,7 +187,7 @@
             <button
               type="button"
               class="map-ctrl-btn"
-              aria-label="缩小中国地图"
+              aria-label="缩小地图"
               title="缩小"
               :disabled="mapZoom <= MAP_MIN_ZOOM + 0.01"
               @click="zoomOutMap"
@@ -179,8 +200,8 @@
             <button
               type="button"
               class="map-ctrl-btn"
-              aria-label="重置中国地图视角"
-              title="重置全国视角"
+              aria-label="重置地图视角"
+              :title="mapScope === 'world' ? '重置全球视角' : '重置全国视角'"
               @click="resetMapView"
             >
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -306,24 +327,30 @@ import TableSkeleton from '../components/TableSkeleton.vue'
 import ChartPanel from '../components/ChartPanel.vue'
 import { useCountUp } from '../ui/useCountUp'
 import { CITY_COORDS } from '../data/cityCoords'
-import { baselineRadar, chinaMap, modelBar, statusBar } from '../charts/options'
+import { baselineRadar, chinaMap, modelBar, statusBar, worldLandMap } from '../charts/options'
 
 const RISK_RANK = { BLUE: 1, YELLOW: 2, ORANGE: 3, RED: 4 }
 const MAP_DEFAULT_ZOOM = 1.32
 const MAP_DEFAULT_CENTER = [104, 35]
 const MAP_MIN_ZOOM = 0.9
 const MAP_MAX_ZOOM = 6.0
+const WORLD_DEFAULT_ZOOM = 1.15
+const WORLD_DEFAULT_CENTER = [20, 20]
+const WORLD_MAX_ZOOM = 8.0
 const NANJING_CENTER = [118.7969, 32.0603]
 const NANJING_ZOOM = 3.4
+const WORLD_NANJING_ZOOM = 4.8
 
 const mapChartRef = ref(null)
+const mapScope = ref('china')
 const mapZoom = ref(MAP_DEFAULT_ZOOM)
 const mapCenter = ref([...MAP_DEFAULT_CENTER])
 const mapFocusedNanjing = ref(false)
+const currentMapMaxZoom = computed(() => (mapScope.value === 'world' ? WORLD_MAX_ZOOM : MAP_MAX_ZOOM))
 const mapZoomLabel = computed(() => `${Number(mapZoom.value).toFixed(1)}×`)
 
 function clampMapZoom(val) {
-  return Math.min(MAP_MAX_ZOOM, Math.max(MAP_MIN_ZOOM, Number(val)))
+  return Math.min(currentMapMaxZoom.value, Math.max(MAP_MIN_ZOOM, Number(val)))
 }
 
 function applyMapView(zoom, center) {
@@ -333,6 +360,18 @@ function applyMapView(zoom, center) {
     mapCenter.value = [Number(center[0]), Number(center[1])]
   }
   mapChartRef.value?.setGeoView({ zoom: clamped, center: mapCenter.value })
+}
+
+function setMapScope(scope) {
+  if (scope !== 'china' && scope !== 'world') return
+  if (mapScope.value === scope) return
+  mapScope.value = scope
+  mapFocusedNanjing.value = false
+  if (scope === 'world') {
+    applyMapView(WORLD_DEFAULT_ZOOM, WORLD_DEFAULT_CENTER)
+  } else {
+    applyMapView(MAP_DEFAULT_ZOOM, MAP_DEFAULT_CENTER)
+  }
 }
 
 function zoomInMap() {
@@ -345,7 +384,11 @@ function zoomOutMap() {
 
 function resetMapView() {
   mapFocusedNanjing.value = false
-  applyMapView(MAP_DEFAULT_ZOOM, MAP_DEFAULT_CENTER)
+  if (mapScope.value === 'world') {
+    applyMapView(WORLD_DEFAULT_ZOOM, WORLD_DEFAULT_CENTER)
+  } else {
+    applyMapView(MAP_DEFAULT_ZOOM, MAP_DEFAULT_CENTER)
+  }
 }
 
 function focusNanjing() {
@@ -354,7 +397,7 @@ function focusNanjing() {
     return
   }
   mapFocusedNanjing.value = true
-  applyMapView(NANJING_ZOOM, NANJING_CENTER)
+  applyMapView(mapScope.value === 'world' ? WORLD_NANJING_ZOOM : NANJING_ZOOM, NANJING_CENTER)
 }
 
 function onMapGeoRoam({ zoom, center } = {}) {
@@ -374,6 +417,7 @@ const warningCount = ref(0)
 const f1Value = ref(null)
 const cities = ref([])
 const allWarnings = ref([])
+const predictionRuns = ref([])
 const metrics = ref(null)
 const loading = ref(true)
 const error = ref('')
@@ -427,7 +471,74 @@ const statusCounts = computed(() => {
   return counts
 })
 
+const worldMapPoints = computed(() => {
+  const points = []
+  const byCode = {}
+
+  for (const city of cities.value) {
+    const coord = CITY_COORDS[city.code]
+    if (!coord) continue
+    const pt = {
+      code: city.code,
+      name: city.name,
+      lon: Number(coord[0]),
+      lat: Number(coord[1]),
+      count: 0,
+      liveRunCount: 0,
+      risk: null
+    }
+    byCode[city.code] = pt
+    points.push(pt)
+  }
+
+  for (const run of predictionRuns.value) {
+    const lat = Number(run?.lat)
+    const lon = Number(run?.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue
+    let match = run.city_code ? byCode[run.city_code] : null
+    if (!match) {
+      match = points.find((pt) => Math.abs(pt.lat - lat) <= 0.25 && Math.abs(pt.lon - lon) <= 0.25)
+    }
+    if (match) {
+      match.liveRunCount += 1
+    } else {
+      const pt = {
+        code: run.city_code || '',
+        name: run.city_name || run.city_code || `${lat.toFixed(1)},${lon.toFixed(1)}`,
+        lon,
+        lat,
+        count: 0,
+        liveRunCount: 1,
+        risk: null
+      }
+      if (pt.code) byCode[pt.code] = pt
+      points.push(pt)
+    }
+  }
+
+  for (const w of allWarnings.value) {
+    const point = byCode[w.city_code]
+    if (!point) continue
+    point.count += 1
+    if ((RISK_RANK[w.risk_level] || 0) > (RISK_RANK[point.risk] || 0)) {
+      point.risk = w.risk_level
+    }
+  }
+
+  return points
+})
+
+const mapSubtitle = computed(() =>
+  mapScope.value === 'world'
+    ? `全球陆地轮廓（无国界）· 动态展示库内 ${worldMapPoints.value.length} 城预警与实时预测点位`
+    : '十城（含南京）预警分布 · 支持滚轮/按钮缩放与拖拽平移'
+)
+
 const mapOption = computed(() => {
+  if (mapScope.value === 'world') {
+    if (!worldMapPoints.value.length) return null
+    return worldLandMap(worldMapPoints.value)
+  }
   if (!cities.value.length) return null
   const byCity = {}
   for (const city of cities.value) {
@@ -541,6 +652,13 @@ onMounted(async () => {
   }
 
   try {
+    const runsResp = await apiFetch('/forecast/runs?limit=50')
+    predictionRuns.value = Array.isArray(runsResp?.items) ? runsResp.items : []
+  } catch (e) {
+    predictionRuns.value = []
+  }
+
+  try {
     nanjingLive.value = await apiFetch('/forecast/live?city=NANJING&days=5')
   } catch (e) {
     nanjingLive.value = null
@@ -567,6 +685,41 @@ onMounted(async () => {
   align-items: center;
   border-radius: var(--radius-pill);
   padding: 2px;
+}
+
+.map-scope-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.map-scope-btn {
+  min-height: 28px;
+  padding: 0 9px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.map-scope-btn:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+}
+
+.map-scope-btn.is-active {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.map-scope-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .map-pill-btn {

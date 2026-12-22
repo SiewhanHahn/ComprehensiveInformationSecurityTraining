@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -12,6 +12,7 @@ router = APIRouter()
 
 @router.get("/audit-logs", response_model=list[AuditOut])
 def audit_logs(
+    response: Response,
     page: int = Query(1, ge=1, le=10000),
     page_size: int = Query(20, ge=1, le=100),
     action: str | None = None,
@@ -19,8 +20,12 @@ def audit_logs(
     _=Depends(require_roles(ROLE_ADMIN)),
 ):
     stmt = select(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+    count_stmt = select(func.count(AuditLog.id))
     if action is not None:
         stmt = stmt.where(AuditLog.action == action)
+        count_stmt = count_stmt.where(AuditLog.action == action)
+    total = int(db.scalar(count_stmt) or 0)
+    response.headers["X-Total-Count"] = str(total)
     rows = db.scalars(stmt.offset((page - 1) * page_size).limit(page_size)).all()
     return [
         AuditOut(

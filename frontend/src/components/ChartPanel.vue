@@ -45,15 +45,23 @@ let observer = null
 let echartsLib = null
 let disposed = false
 
+async function ensureMapForOption(option) {
+  const mapName = option?.geo?.map
+  if (!mapName) return
+  const { ensureChinaMap, ensureWorldLandMap } = await import('../lib/chinaMap')
+  if (mapName === 'china') {
+    await ensureChinaMap()
+  } else if (mapName === 'world-land') {
+    await ensureWorldLandMap()
+  }
+}
+
 async function ensureChart() {
   if (chart || !host.value) return chart
-  const [{ default: echarts }, { ensureChinaMap }] = await Promise.all([
+  const [{ default: echarts }] = await Promise.all([
     import('../lib/echarts'),
-    import('../lib/chinaMap')
+    ensureMapForOption(props.option)
   ])
-  if (props.option?.geo?.map === 'china') {
-    await ensureChinaMap()
-  }
   if (disposed) return null
   echartsLib = echarts
   chart = echarts.init(host.value, null, { renderer: 'canvas' })
@@ -85,6 +93,7 @@ async function render() {
   if (!props.option) return
   try {
     await nextTick()
+    await ensureMapForOption(props.option)
     const instance = await ensureChart()
     if (!instance) return
     instance.setOption(props.option, { notMerge: true })

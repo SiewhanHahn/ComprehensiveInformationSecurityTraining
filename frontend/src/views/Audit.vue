@@ -116,6 +116,7 @@
         <PaginationBar
           :page="page"
           :page-size="pageSize"
+          :total="total"
           :has-next="hasNext"
           :loading="loading"
           @change="goToPage"
@@ -147,10 +148,15 @@ const PAGE_SIZE = 20
 const rows = ref([])
 const page = ref(1)
 const pageSize = PAGE_SIZE
+const total = ref(null)
 const hasNext = ref(false)
 const loading = ref(false)
 const error = ref('')
 const tableRegion = ref(null)
+
+const totalPages = computed(() =>
+  total.value != null ? Math.max(1, Math.ceil(total.value / PAGE_SIZE)) : null
+)
 
 const reduceMotion = computed(
   () =>
@@ -177,10 +183,20 @@ async function load(target) {
   loading.value = true
   error.value = ''
   try {
-    const data = await apiFetch(`/audit-logs?page=${targetPage}&page_size=${PAGE_SIZE}`)
+    let headerTotal = null
+    const data = await apiFetch(`/audit-logs?page=${targetPage}&page_size=${PAGE_SIZE}`, {
+      onResponse: (resp) => {
+        const h = resp?.headers?.get?.('X-Total-Count')
+        if (h != null && h !== '' && Number.isFinite(Number(h))) {
+          headerTotal = Number(h)
+        }
+      }
+    })
     rows.value = Array.isArray(data) ? data : []
     page.value = targetPage
-    hasNext.value = rows.value.length === PAGE_SIZE
+    total.value = headerTotal
+    hasNext.value =
+      totalPages.value != null ? targetPage < totalPages.value : rows.value.length === PAGE_SIZE
   } catch (e) {
     error.value = e.message
     rows.value = []
@@ -191,9 +207,13 @@ async function load(target) {
 }
 
 async function goToPage(target) {
-  const next = Number(target)
+  let next = Number(target)
   if (!Number.isInteger(next) || next < 1) return
-  if (next > page.value && !hasNext.value) return
+  if (totalPages.value != null) {
+    next = Math.min(totalPages.value, next)
+  } else if (next > page.value && !hasNext.value) {
+    return
+  }
   await load(next)
   if (tableRegion.value) {
     tableRegion.value.scrollIntoView({

@@ -1538,3 +1538,43 @@ def test_basic_predict_thresholds_and_validation():
     with pytest.raises(HTTPException) as exc_info2:
         predict_basic_hazard("TYPHOON", {"max_temp_c": 30})
     assert exc_info2.value.status_code == 404
+
+
+def test_audit_logs_sets_x_total_count_header():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from fastapi import Response
+
+    from backend.app.routers import audit as audit_router
+
+    row = SimpleNamespace(
+        id=1,
+        actor_id=1,
+        actor_role="ADMIN",
+        action="LOGIN_SUCCESS",
+        resource_type="auth",
+        resource_id=None,
+        result="SUCCESS",
+        reason=None,
+        ip_address="127.0.0.1",
+        created_at=datetime(2026, 12, 23, 0, 0, 0, tzinfo=timezone.utc),
+    )
+    calls = {"scalar": 0, "scalars": 0}
+
+    class FakeAuditDB:
+        def scalar(self, _stmt):
+            calls["scalar"] += 1
+            return 95
+
+        def scalars(self, _stmt):
+            calls["scalars"] += 1
+            return SimpleNamespace(all=lambda: [row])
+
+    response = Response()
+    out = audit_router.audit_logs(response=response, page=2, page_size=20, action=None, db=FakeAuditDB(), _=None)
+    assert calls["scalar"] == 1
+    assert calls["scalars"] == 1
+    assert response.headers["X-Total-Count"] == "95"
+    assert len(out) == 1
+    assert out[0].action == "LOGIN_SUCCESS"

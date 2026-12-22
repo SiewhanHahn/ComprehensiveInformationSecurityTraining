@@ -101,7 +101,7 @@ test('WarningDetail.vue does not crash when taskError is set and currentTask is 
   assert.doesNotMatch(html, /尚未派发任务/)
 })
 
-function instantiateSetupScript(relPath, moduleMocks = {}) {
+function instantiateSetupScript(relPath, moduleMocks = {}, setupOptions = {}) {
   const fullPath = path.join(FRONTEND, relPath)
   const source = fs.readFileSync(fullPath, 'utf-8')
   const { descriptor } = sfc.parse(source, { filename: fullPath })
@@ -155,7 +155,12 @@ function instantiateSetupScript(relPath, moduleMocks = {}) {
   const fn = new Function(...modArgs.map(([k]) => k), code)
   const componentDef = fn(...modArgs.map(([, v]) => v))
   const scope = vueRuntime.effectScope()
-  const exposed = scope.run(() => componentDef.setup({}, { expose: () => {} }))
+  const exposed = scope.run(() =>
+    componentDef.setup(setupOptions.props || {}, {
+      expose: () => {},
+      emit: setupOptions.emit || (() => {}),
+    })
+  )
   return { exposed, scope, mountedHooks, unmountedHooks }
 }
 
@@ -1511,12 +1516,27 @@ test('Replay.vue guards NANJING selection with guidance link instead of 404 requ
   }
 })
 
-test('chinaMap enables roam/scaleLimit and Dashboard.vue renders Liquid Glass zoom controls', async () => {
-  const { chinaMap } = await import(pathToFileURL(path.join(FRONTEND, 'src/charts/options.js')).href)
+test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supports scope toggle + DB cities', async () => {
+  const { chinaMap, worldLandMap } = await import(pathToFileURL(path.join(FRONTEND, 'src/charts/options.js')).href)
   const opt = chinaMap([{ name: '南京', lon: 118.7969, lat: 32.0603, count: 1, risk: 'BLUE' }])
   assert.equal(opt.geo.roam, true)
   assert.deepEqual(opt.geo.scaleLimit, { min: 0.9, max: 6 })
   assert.equal(opt.geo.zoom, 1.32)
+
+  const worldOpt = worldLandMap([
+    { name: '南京', lon: 118.7969, lat: 32.0603, count: 1, liveRunCount: 2, risk: 'BLUE' },
+    { name: '洛杉矶', lon: -118.2437, lat: 34.0522, count: 0, liveRunCount: 1, risk: null },
+    { name: '武汉', lon: 114.3055, lat: 30.5928, count: 0, liveRunCount: 0, risk: null },
+  ])
+  assert.equal(worldOpt.geo.map, 'world-land')
+  assert.equal(worldOpt.geo.silent, true)
+  assert.equal(worldOpt.geo.roam, true)
+  assert.deepEqual(worldOpt.geo.scaleLimit, { min: 0.9, max: 8 })
+  assert.equal(worldOpt.series.length, 3)
+  assert.equal(worldOpt.series[0].data.length, 1)
+  assert.equal(worldOpt.series[1].data.length, 1)
+  assert.equal(worldOpt.series[1].data[0].name, '洛杉矶')
+  assert.equal(worldOpt.series[2].data.length, 1)
 
   const render = compileVueTemplate('src/views/Dashboard.vue')
   const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Dashboard.vue', {
@@ -1534,6 +1554,15 @@ test('chinaMap enables roam/scaleLimit and Dashboard.vue renders Liquid Glass zo
           }
         }
         if (url === '/warnings') return []
+        if (url.startsWith('/forecast/runs')) {
+          return {
+            items: [
+              { city_code: 'NANJING', city_name: '南京', lat: 32.0603, lon: 118.7969 },
+              { city_code: 'GEO_LA', city_name: '洛杉矶', lat: 34.0522, lon: -118.2437 },
+              { city_code: 'GEO_TYO', city_name: '东京', lat: 35.6762, lon: 139.6503 },
+            ],
+          }
+        }
         if (url.startsWith('/forecast/live')) return { future_days: [], comparison_summary: {}, hazards_summary: [] }
         return {}
       },
@@ -1543,6 +1572,7 @@ test('chinaMap enables roam/scaleLimit and Dashboard.vue renders Liquid Glass zo
     '../charts/options': {
       baselineRadar: () => ({}),
       chinaMap,
+      worldLandMap,
       modelBar: () => ({}),
       statusBar: () => ({}),
     },
@@ -1557,11 +1587,24 @@ test('chinaMap enables roam/scaleLimit and Dashboard.vue renders Liquid Glass zo
     app.component('ChartPanel', stub)
     app.component('RouterLink', { template: '<a><slot /></a>' })
     const html = await renderToString(app)
-    assert.match(html, /放大中国地图/)
-    assert.match(html, /缩小中国地图/)
-    assert.match(html, /重置中国地图视角/)
+    assert.match(html, /中国/)
+    assert.match(html, /全球/)
+    assert.match(html, /放大地图/)
+    assert.match(html, /缩小地图/)
+    assert.match(html, /重置地图视角/)
     assert.match(html, /聚焦南京/)
     assert.match(html, /1\.3×/)
+
+    assert.equal(exposed.worldMapPoints.value.length, 3)
+    assert.equal(exposed.mapOption.value.geo.map, 'china')
+    exposed.setMapScope('world')
+    assert.equal(exposed.mapOption.value.geo.map, 'world-land')
+    assert.equal(exposed.mapZoom.value, 1.15)
+    exposed.focusNanjing()
+    assert.equal(exposed.mapZoom.value, 4.8)
+    exposed.setMapScope('china')
+    assert.equal(exposed.mapFocusedNanjing.value, false)
+    assert.equal(exposed.mapZoom.value, 1.32)
 
     exposed.focusNanjing()
     assert.equal(exposed.mapFocusedNanjing.value, true)
@@ -1576,6 +1619,31 @@ test('chinaMap enables roam/scaleLimit and Dashboard.vue renders Liquid Glass zo
     exposed.zoomOutMap()
     exposed.zoomOutMap()
     assert.equal(exposed.mapZoom.value, 0.9)
+  } finally {
+    scope.stop()
+  }
+})
+
+test('PaginationBar renders total pages, first/last buttons, and jump-to-page form', async () => {
+  const render = compileVueTemplate('src/components/PaginationBar.vue')
+  const emitted = []
+  const props = { page: 2, pageSize: 20, total: 95, hasNext: true, loading: false }
+  const { exposed, scope } = instantiateSetupScript('src/components/PaginationBar.vue', {}, {
+    props,
+    emit: (name, payload) => emitted.push([name, payload]),
+  })
+  try {
+    const app = vueRuntime.createSSRApp({ setup: () => ({ ...props, ...exposed }), render })
+    const html = await renderToString(app)
+    assert.match(html, /第 2 \/ 5 页 · 共 95 条 · 每页 20 条/)
+    assert.match(html, /首页/)
+    assert.match(html, /末页/)
+    assert.match(html, /跳至/)
+    assert.match(html, /跳转/)
+
+    exposed.jumpValue.value = '9'
+    exposed.submitJump()
+    assert.deepEqual(emitted, [['change', 5]])
   } finally {
     scope.stop()
   }
