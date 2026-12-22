@@ -401,7 +401,7 @@ function setMapScope(scope) {
   if (scope === 'world') {
     applyMapView(WORLD_DEFAULT_ZOOM, WORLD_DEFAULT_CENTER)
   } else {
-    const chinaNames = new Set(cities.value.map((c) => c.name))
+    const chinaNames = new Set(chinaMapPoints.value.map((p) => p.name))
     if (!chinaNames.has(focusedCity.value.name)) {
       focusedCity.value = { ...DEFAULT_FOCUS_CITY }
     }
@@ -575,36 +575,29 @@ const worldMapPoints = computed(() => {
   return points
 })
 
+function isInChinaBounds(lon, lat) {
+  return (
+    Number.isFinite(lon) &&
+    Number.isFinite(lat) &&
+    lon >= 73 &&
+    lon <= 135.5 &&
+    lat >= 18 &&
+    lat <= 53.6
+  )
+}
+
+const chinaMapPoints = computed(() => {
+  const builtinCodes = new Set(cities.value.map((c) => c.code))
+  return worldMapPoints.value.filter(
+    (pt) => (pt.code && builtinCodes.has(pt.code)) || isInChinaBounds(pt.lon, pt.lat)
+  )
+})
+
 const mapSubtitle = computed(() =>
   mapScope.value === 'world'
     ? `全球陆地轮廓（无国界）· 动态展示库内 ${worldMapPoints.value.length} 城预警与实时预测点位`
-    : '十城（含南京）预警分布 · 支持滚轮/按钮缩放与拖拽平移'
+    : `中国区域 ${chinaMapPoints.value.length} 城（含实时预测点位）· 支持滚轮/按钮缩放与点击聚焦`
 )
-
-const chinaMapPoints = computed(() => {
-  if (!cities.value.length) return []
-  const byCity = {}
-  for (const city of cities.value) {
-    const coord = CITY_COORDS[city.code]
-    if (!coord) continue
-    byCity[city.code] = {
-      name: city.name,
-      lon: coord[0],
-      lat: coord[1],
-      count: 0,
-      risk: null
-    }
-  }
-  for (const w of allWarnings.value) {
-    const point = byCity[w.city_code]
-    if (!point) continue
-    point.count += 1
-    if ((RISK_RANK[w.risk_level] || 0) > (RISK_RANK[point.risk] || 0)) {
-      point.risk = w.risk_level
-    }
-  }
-  return Object.values(byCity)
-})
 
 const mapOption = computed(() => {
   if (mapScope.value === 'world') {

@@ -303,14 +303,15 @@ export function coverageBar(perCity, expected, nameOf) {
 export function chinaMap(points, view = {}) {
   const theme = currentTheme()
   const signalColors = getSignalColors(theme)
-  const active = points.filter((p) => p.count > 0)
-  const idle = points.filter((p) => !p.count)
-  const toData = (list) =>
+  const active = points.filter((p) => (p.count || 0) > 0)
+  const liveOnly = points.filter((p) => !(p.count > 0) && (p.liveRunCount || 0) > 0)
+  const idle = points.filter((p) => !(p.count > 0) && !(p.liveRunCount > 0))
+  const toData = (list, defaultColor = theme.cyan) =>
     list.map((p) => ({
       name: p.name,
-      value: [p.lon, p.lat, p.count],
-      risk: p.risk,
-      itemStyle: { color: signalColors[p.risk] || theme.cyan }
+      value: [p.lon, p.lat, p.count || 0, p.liveRunCount || 0],
+      risk: p.risk || null,
+      itemStyle: { color: (p.risk && signalColors[p.risk]) || defaultColor }
     }))
   return {
     ...baseConfig(theme),
@@ -318,9 +319,19 @@ export function chinaMap(points, view = {}) {
       ...getTooltipStyle(theme),
       trigger: 'item',
       formatter: (p) => {
-        if (!p.data) return p.name
+        if (!p.data || !Array.isArray(p.value)) return p.name || ''
+        const warnCount = p.value[2] || 0
+        const runCount = p.value[3] || 0
         const risk = p.data.risk
-        return `${p.name}<br/>预警记录：${p.value[2]} 条<br/>最高信号：${RISK_LABEL[risk] || '无'}`
+        const lines = [
+          `${p.name}`,
+          `预警记录：${warnCount} 条`,
+          `最高信号：${RISK_LABEL[risk] || '无'}`
+        ]
+        if (runCount > 0) {
+          lines.push(`实时预测批次：${runCount} 次`)
+        }
+        return lines.join('<br/>')
       }
     },
     geo: {
@@ -348,7 +359,7 @@ export function chinaMap(points, view = {}) {
         name: '预警城市',
         type: 'effectScatter',
         coordinateSystem: 'geo',
-        zlevel: 2,
+        zlevel: 3,
         rippleEffect: appearance.reducedMotion
           ? { scale: 1, brushType: 'stroke' }
           : { scale: 2.3, brushType: 'stroke' },
@@ -362,7 +373,27 @@ export function chinaMap(points, view = {}) {
           fontWeight: 500
         },
         labelLayout: { hideOverlap: true },
-        data: toData(active)
+        data: toData(active, theme.cyan)
+      },
+      {
+        name: '实时预测城市',
+        type: 'effectScatter',
+        coordinateSystem: 'geo',
+        zlevel: 2,
+        rippleEffect: appearance.reducedMotion
+          ? { scale: 1, brushType: 'stroke' }
+          : { scale: 1.9, brushType: 'stroke' },
+        symbolSize: (val) => Math.min(16, 8 + Math.sqrt(val[3] || 1) * 2),
+        label: {
+          show: true,
+          position: 'right',
+          formatter: (p) => p.name,
+          color: theme.blue,
+          fontSize: 11,
+          fontWeight: 500
+        },
+        labelLayout: { hideOverlap: true },
+        data: toData(liveOnly, theme.blue)
       },
       {
         name: '无预警城市',
@@ -379,7 +410,7 @@ export function chinaMap(points, view = {}) {
           fontSize: 11
         },
         labelLayout: { hideOverlap: true },
-        data: toData(idle)
+        data: toData(idle, theme.cyan)
       }
     ]
   }

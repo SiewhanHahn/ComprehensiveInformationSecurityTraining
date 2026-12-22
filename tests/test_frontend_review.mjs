@@ -1518,10 +1518,17 @@ test('Replay.vue guards NANJING selection with guidance link instead of 404 requ
 
 test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supports scope toggle + DB cities', async () => {
   const { chinaMap, worldLandMap } = await import(pathToFileURL(path.join(FRONTEND, 'src/charts/options.js')).href)
-  const opt = chinaMap([{ name: '南京', lon: 118.7969, lat: 32.0603, count: 1, risk: 'BLUE' }])
+  const opt = chinaMap([
+    { name: '南京', lon: 118.7969, lat: 32.0603, count: 1, risk: 'BLUE' },
+    { name: '哈尔滨', lon: 126.65, lat: 45.75, count: 0, liveRunCount: 2, risk: null },
+  ])
   assert.equal(opt.geo.roam, true)
   assert.deepEqual(opt.geo.scaleLimit, { min: 0.9, max: 6 })
   assert.equal(opt.geo.zoom, 1.32)
+  assert.equal(opt.series.length, 3)
+  assert.equal(opt.series[1].name, '实时预测城市')
+  assert.equal(opt.series[1].data.length, 1)
+  assert.equal(opt.series[1].data[0].name, '哈尔滨')
 
   const worldOpt = worldLandMap([
     { name: '南京', lon: 118.7969, lat: 32.0603, count: 1, liveRunCount: 2, risk: 'BLUE' },
@@ -1602,6 +1609,10 @@ test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supp
     assert.match(html, /1\.3×/)
 
     assert.equal(exposed.worldMapPoints.value.length, 5)
+    assert.deepEqual(
+      exposed.chinaMapPoints.value.map((p) => p.name).sort(),
+      ['上海', '南京', '哈尔滨'].sort(),
+    )
     assert.equal(exposed.mapOption.value.geo.map, 'china')
     exposed.setMapScope('world')
     assert.equal(exposed.mapOption.value.geo.map, 'world-land')
@@ -1621,6 +1632,12 @@ test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supp
     assert.equal(exposed.mapZoom.value, 6)
     const harbinHtml = await renderToString(app)
     assert.match(harbinHtml, /聚焦哈尔滨/)
+
+    // Switching to china scope while focused on a live-predicted Chinese city (哈尔滨) keeps focus label
+    exposed.setMapScope('china')
+    assert.equal(exposed.mapFocusActive.value, false)
+    assert.equal(exposed.focusButtonLabel.value, '聚焦哈尔滨')
+    exposed.setMapScope('world')
 
     exposed.onMapPointClick({ name: '洛杉矶', lon: -118.2437, lat: 34.0522 })
     assert.equal(exposed.focusButtonLabel.value, '聚焦洛杉矶')
