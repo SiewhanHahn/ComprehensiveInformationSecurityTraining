@@ -391,6 +391,39 @@ class ResponseTask(Base, TimestampMixin):
     )
 
 
+class PredictionRun(Base):
+    """实时多模式动态预测批次与实况回验台账。"""
+
+    __tablename__ = "prediction_runs"
+
+    id: Mapped[int] = mapped_column(BIGINT(unsigned=True), primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(26), unique=True, nullable=False)
+    city_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    city_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    latitude: Mapped[Decimal] = mapped_column(Numeric(9, 4), nullable=False)
+    longitude: Mapped[Decimal] = mapped_column(Numeric(9, 4), nullable=False)
+    forecast_days: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    fusion_strategy: Mapped[str] = mapped_column(String(32), nullable=False)
+    weights_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    data_source: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="PREDICTED", server_default=text("'PREDICTED'"))
+    fetch_latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    provenance_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    result_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    verification_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6), nullable=True)
+    created_by: Mapped[int] = mapped_column(BIGINT(unsigned=True), ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DATETIME(fsp=6), nullable=False, default=_utcnow, server_default=text("CURRENT_TIMESTAMP(6)")
+    )
+
+    __table_args__ = (
+        Index("idx_prediction_runs_created", "created_at"),
+        Index("idx_prediction_runs_city", "city_code", "created_at"),
+    )
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 

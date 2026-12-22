@@ -1,0 +1,1902 @@
+{
+  "window": {
+    "start": "2026-10-01",
+    "end": "2026-12-16",
+    "label_start": "2026-10-01",
+    "label_end": "2026-12-10"
+  },
+  "latest_day": "2026-12-16",
+  "latest_label_day": "2026-12-10",
+  "n_labelled_city_days": 639,
+  "n_total_city_days": 693,
+  "models": [
+    "ecmwf_ifs025",
+    "gfs_global",
+    "icon_global",
+    "gem_global"
+  ],
+  "model_labels": {
+    "ecmwf_ifs025": "ECMWF",
+    "gfs_global": "GFS",
+    "icon_global": "ICON",
+    "gem_global": "GEM"
+  },
+  "thresholds": [
+    {
+      "threshold_mm_24h": 10.0,
+      "label": "10mm/24h（中雨基准）",
+      "skill_weights": {
+        "ecmwf_ifs025": 0.263,
+        "gfs_global": 0.2347,
+        "icon_global": 0.259,
+        "gem_global": 0.2433
+      },
+      "stacking": {
+        "selected_l2": 10.0,
+        "prob_threshold": 0.5307,
+        "feature_weights": {
+          "ecmwf_ifs025": 1.3957,
+          "gfs_global": 0.9912,
+          "icon_global": 1.3105,
+          "gem_global": 0.9654
+        },
+        "intercept": -0.8074
+      },
+      "methods": [
+        {
+          "id": "baseline:ecmwf",
+          "name": "ECMWF IFS 单模式（基线）",
+          "params": {},
+          "window": {
+            "n": 639,
+            "positives": 56,
+            "precision": 0.6786,
+            "recall": 0.6786,
+            "fpr": 0.0309,
+            "f1": 0.6786,
+            "auc": 0.9727,
+            "confusion": {
+              "tp": 38,
+              "fp": 18,
+              "fn": 18,
+              "tn": 565
+            }
+          }
+        },
+        {
+          "id": "fusion:mean",
+          "name": "四模式等权均值",
+          "params": {},
+          "window": {
+            "n": 639,
+            "positives": 56,
+            "precision": 0.8148,
+            "recall": 0.7857,
+            "fpr": 0.0172,
+            "f1": 0.8,
+            "auc": 0.9863,
+            "confusion": {
+              "tp": 44,
+              "fp": 10,
+              "fn": 12,
+              "tn": 573
+            }
+          }
+        },
+        {
+          "id": "fusion:skill_weighted",
+          "name": "2024 技能加权",
+          "params": {
+            "weights": {
+              "ecmwf_ifs025": 0.263,
+              "gfs_global": 0.2347,
+              "icon_global": 0.259,
+              "gem_global": 0.2433
+            }
+          },
+          "window": {
+            "n": 639,
+            "positives": 56,
+            "precision": 0.8148,
+            "recall": 0.7857,
+            "fpr": 0.0172,
+            "f1": 0.8,
+            "auc": 0.9865,
+            "confusion": {
+              "tp": 44,
+              "fp": 10,
+              "fn": 12,
+              "tn": 573
+            }
+          }
+        },
+        {
+          "id": "fusion:logistic_stacking",
+          "name": "Logistic Stacking（2024 拟合 / 2025 调参）",
+          "params": {
+            "feature_weights": {
+              "ecmwf_ifs025": 1.3957,
+              "gfs_global": 0.9912,
+              "icon_global": 1.3105,
+              "gem_global": 0.9654
+            },
+            "prob_threshold": 0.5307
+          },
+          "window": {
+            "n": 639,
+            "positives": 56,
+            "precision": 0.6711,
+            "recall": 0.9107,
+            "fpr": 0.0429,
+            "f1": 0.7727,
+            "auc": 0.9867,
+            "confusion": {
+              "tp": 51,
+              "fp": 25,
+              "fn": 5,
+              "tn": 558
+            }
+          }
+        }
+      ],
+      "latest_day_cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 2.86,
+            "GFS": 1.2,
+            "ICON": 0.0,
+            "GEM": 0.1
+          },
+          "fused_mm": 1.04,
+          "skill_mm": 1.06,
+          "stacking_prob": 0.0987,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 5.18,
+            "GFS": 0.5,
+            "ICON": 2.9,
+            "GEM": 0.5
+          },
+          "fused_mm": 2.27,
+          "skill_mm": 2.35,
+          "stacking_prob": 0.1601,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 0.39,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 1.1
+          },
+          "fused_mm": 0.37,
+          "skill_mm": 0.37,
+          "stacking_prob": 0.0725,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 4.86,
+            "GFS": 3.2,
+            "ICON": 3.7,
+            "GEM": 4.5
+          },
+          "fused_mm": 4.07,
+          "skill_mm": 4.08,
+          "stacking_prob": 0.2571,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 6.63,
+            "GFS": 2.9,
+            "ICON": 3.6,
+            "GEM": 2.7
+          },
+          "fused_mm": 3.96,
+          "skill_mm": 4.01,
+          "stacking_prob": 0.265,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 2.29,
+            "GFS": 5.4,
+            "ICON": 0.6,
+            "GEM": 8.8
+          },
+          "fused_mm": 4.27,
+          "skill_mm": 4.17,
+          "stacking_prob": 0.2335,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 3.86,
+            "GFS": 2.4,
+            "ICON": 2.6,
+            "GEM": 7.8
+          },
+          "fused_mm": 4.16,
+          "skill_mm": 4.15,
+          "stacking_prob": 0.2417,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 46.36,
+            "GFS": 9.0,
+            "ICON": 7.4,
+            "GEM": 21.7
+          },
+          "fused_mm": 21.12,
+          "skill_mm": 21.5,
+          "stacking_prob": 0.9976,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "skill_mm": 0.0,
+          "stacking_prob": 0.0646,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    },
+    {
+      "threshold_mm_24h": 25.0,
+      "label": "25mm/24h（大雨阈值）",
+      "skill_weights": {
+        "ecmwf_ifs025": 0.2853,
+        "gfs_global": 0.2201,
+        "icon_global": 0.2563,
+        "gem_global": 0.2384
+      },
+      "stacking": {
+        "selected_l2": 10.0,
+        "prob_threshold": 0.8857,
+        "feature_weights": {
+          "ecmwf_ifs025": 1.1962,
+          "gfs_global": 0.5837,
+          "icon_global": 0.7749,
+          "gem_global": 0.4884
+        },
+        "intercept": -2.2105
+      },
+      "methods": [
+        {
+          "id": "baseline:ecmwf",
+          "name": "ECMWF IFS 单模式（基线）",
+          "params": {},
+          "window": {
+            "n": 639,
+            "positives": 9,
+            "precision": 0.3077,
+            "recall": 0.4444,
+            "fpr": 0.0143,
+            "f1": 0.3636,
+            "auc": 0.9693,
+            "confusion": {
+              "tp": 4,
+              "fp": 9,
+              "fn": 5,
+              "tn": 621
+            }
+          }
+        },
+        {
+          "id": "fusion:mean",
+          "name": "四模式等权均值",
+          "params": {},
+          "window": {
+            "n": 639,
+            "positives": 9,
+            "precision": 0.5,
+            "recall": 0.5556,
+            "fpr": 0.0079,
+            "f1": 0.5263,
+            "auc": 0.9817,
+            "confusion": {
+              "tp": 5,
+              "fp": 5,
+              "fn": 4,
+              "tn": 625
+            }
+          }
+        },
+        {
+          "id": "fusion:skill_weighted",
+          "name": "2024 技能加权",
+          "params": {
+            "weights": {
+              "ecmwf_ifs025": 0.2853,
+              "gfs_global": 0.2201,
+              "icon_global": 0.2563,
+              "gem_global": 0.2384
+            }
+          },
+          "window": {
+            "n": 639,
+            "positives": 9,
+            "precision": 0.5,
+            "recall": 0.5556,
+            "fpr": 0.0079,
+            "f1": 0.5263,
+            "auc": 0.9815,
+            "confusion": {
+              "tp": 5,
+              "fp": 5,
+              "fn": 4,
+              "tn": 625
+            }
+          }
+        },
+        {
+          "id": "fusion:logistic_stacking",
+          "name": "Logistic Stacking（2024 拟合 / 2025 调参）",
+          "params": {
+            "feature_weights": {
+              "ecmwf_ifs025": 1.1962,
+              "gfs_global": 0.5837,
+              "icon_global": 0.7749,
+              "gem_global": 0.4884
+            },
+            "prob_threshold": 0.8857
+          },
+          "window": {
+            "n": 639,
+            "positives": 9,
+            "precision": 0.3529,
+            "recall": 0.6667,
+            "fpr": 0.0175,
+            "f1": 0.4615,
+            "auc": 0.9811,
+            "confusion": {
+              "tp": 6,
+              "fp": 11,
+              "fn": 3,
+              "tn": 619
+            }
+          }
+        }
+      ],
+      "latest_day_cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 2.86,
+            "GFS": 1.2,
+            "ICON": 0.0,
+            "GEM": 0.1
+          },
+          "fused_mm": 1.04,
+          "skill_mm": 1.1,
+          "stacking_prob": 0.0441,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 5.18,
+            "GFS": 0.5,
+            "ICON": 2.9,
+            "GEM": 0.5
+          },
+          "fused_mm": 2.27,
+          "skill_mm": 2.45,
+          "stacking_prob": 0.0644,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 0.39,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 1.1
+          },
+          "fused_mm": 0.37,
+          "skill_mm": 0.37,
+          "stacking_prob": 0.0336,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 4.86,
+            "GFS": 3.2,
+            "ICON": 3.7,
+            "GEM": 4.5
+          },
+          "fused_mm": 4.07,
+          "skill_mm": 4.11,
+          "stacking_prob": 0.0863,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 6.63,
+            "GFS": 2.9,
+            "ICON": 3.6,
+            "GEM": 2.7
+          },
+          "fused_mm": 3.96,
+          "skill_mm": 4.1,
+          "stacking_prob": 0.0938,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 2.29,
+            "GFS": 5.4,
+            "ICON": 0.6,
+            "GEM": 8.8
+          },
+          "fused_mm": 4.27,
+          "skill_mm": 4.09,
+          "stacking_prob": 0.073,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 3.86,
+            "GFS": 2.4,
+            "ICON": 2.6,
+            "GEM": 7.8
+          },
+          "fused_mm": 4.16,
+          "skill_mm": 4.16,
+          "stacking_prob": 0.0788,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 46.36,
+            "GFS": 9.0,
+            "ICON": 7.4,
+            "GEM": 21.7
+          },
+          "fused_mm": 21.12,
+          "skill_mm": 22.27,
+          "stacking_prob": 0.9541,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "skill_mm": 0.0,
+          "stacking_prob": 0.0312,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    },
+    {
+      "threshold_mm_24h": 50.0,
+      "label": "50mm/24h（暴雨阈值·小样本探索）",
+      "skill_weights": {
+        "ecmwf_ifs025": 0.3449,
+        "gfs_global": 0.1946,
+        "icon_global": 0.2683,
+        "gem_global": 0.1922
+      },
+      "stacking": {
+        "selected_l2": 0.1,
+        "prob_threshold": 0.9907,
+        "feature_weights": {
+          "ecmwf_ifs025": 1.1898,
+          "gfs_global": 0.4585,
+          "icon_global": 0.8055,
+          "gem_global": 0.4093
+        },
+        "intercept": -4.4748
+      },
+      "methods": [
+        {
+          "id": "baseline:ecmwf",
+          "name": "ECMWF IFS 单模式（基线）",
+          "params": {},
+          "window": {
+            "n": 639,
+            "positives": 4,
+            "precision": 0.5,
+            "recall": 0.25,
+            "fpr": 0.0016,
+            "f1": 0.3333,
+            "auc": 0.9957,
+            "confusion": {
+              "tp": 1,
+              "fp": 1,
+              "fn": 3,
+              "tn": 634
+            }
+          }
+        },
+        {
+          "id": "fusion:mean",
+          "name": "四模式等权均值",
+          "params": {},
+          "window": {
+            "n": 639,
+            "positives": 4,
+            "precision": 1.0,
+            "recall": 0.5,
+            "fpr": 0.0,
+            "f1": 0.6667,
+            "auc": 0.998,
+            "confusion": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 2,
+              "tn": 635
+            }
+          }
+        },
+        {
+          "id": "fusion:skill_weighted",
+          "name": "2024 技能加权",
+          "params": {
+            "weights": {
+              "ecmwf_ifs025": 0.3449,
+              "gfs_global": 0.1946,
+              "icon_global": 0.2683,
+              "gem_global": 0.1922
+            }
+          },
+          "window": {
+            "n": 639,
+            "positives": 4,
+            "precision": 1.0,
+            "recall": 0.5,
+            "fpr": 0.0,
+            "f1": 0.6667,
+            "auc": 0.9984,
+            "confusion": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 2,
+              "tn": 635
+            }
+          }
+        },
+        {
+          "id": "fusion:logistic_stacking",
+          "name": "Logistic Stacking（2024 拟合 / 2025 调参）",
+          "params": {
+            "feature_weights": {
+              "ecmwf_ifs025": 1.1898,
+              "gfs_global": 0.4585,
+              "icon_global": 0.8055,
+              "gem_global": 0.4093
+            },
+            "prob_threshold": 0.9907
+          },
+          "window": {
+            "n": 639,
+            "positives": 4,
+            "precision": 1.0,
+            "recall": 0.5,
+            "fpr": 0.0,
+            "f1": 0.6667,
+            "auc": 0.9976,
+            "confusion": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 2,
+              "tn": 635
+            }
+          }
+        }
+      ],
+      "latest_day_cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 2.86,
+            "GFS": 1.2,
+            "ICON": 0.0,
+            "GEM": 0.1
+          },
+          "fused_mm": 1.04,
+          "skill_mm": 1.24,
+          "stacking_prob": 0.0051,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 5.18,
+            "GFS": 0.5,
+            "ICON": 2.9,
+            "GEM": 0.5
+          },
+          "fused_mm": 2.27,
+          "skill_mm": 2.76,
+          "stacking_prob": 0.0076,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 0.39,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 1.1
+          },
+          "fused_mm": 0.37,
+          "skill_mm": 0.35,
+          "stacking_prob": 0.0039,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 4.86,
+            "GFS": 3.2,
+            "ICON": 3.7,
+            "GEM": 4.5
+          },
+          "fused_mm": 4.07,
+          "skill_mm": 4.16,
+          "stacking_prob": 0.0099,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 6.63,
+            "GFS": 2.9,
+            "ICON": 3.6,
+            "GEM": 2.7
+          },
+          "fused_mm": 3.96,
+          "skill_mm": 4.34,
+          "stacking_prob": 0.0109,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 2.29,
+            "GFS": 5.4,
+            "ICON": 0.6,
+            "GEM": 8.8
+          },
+          "fused_mm": 4.27,
+          "skill_mm": 3.69,
+          "stacking_prob": 0.0078,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 3.86,
+            "GFS": 2.4,
+            "ICON": 2.6,
+            "GEM": 7.8
+          },
+          "fused_mm": 4.16,
+          "skill_mm": 4.0,
+          "stacking_prob": 0.0088,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 46.36,
+            "GFS": 9.0,
+            "ICON": 7.4,
+            "GEM": 21.7
+          },
+          "fused_mm": 21.12,
+          "skill_mm": 23.9,
+          "stacking_prob": 0.6457,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "skill_mm": 0.0,
+          "stacking_prob": 0.0036,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    }
+  ],
+  "recent_days": [
+    {
+      "date": "2026-12-16",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 2.86,
+            "GFS": 1.2,
+            "ICON": 0.0,
+            "GEM": 0.1
+          },
+          "fused_mm": 1.04,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 5.18,
+            "GFS": 0.5,
+            "ICON": 2.9,
+            "GEM": 0.5
+          },
+          "fused_mm": 2.27,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 0.39,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 1.1
+          },
+          "fused_mm": 0.37,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 4.86,
+            "GFS": 3.2,
+            "ICON": 3.7,
+            "GEM": 4.5
+          },
+          "fused_mm": 4.07,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 6.63,
+            "GFS": 2.9,
+            "ICON": 3.6,
+            "GEM": 2.7
+          },
+          "fused_mm": 3.96,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 2.29,
+            "GFS": 5.4,
+            "ICON": 0.6,
+            "GEM": 8.8
+          },
+          "fused_mm": 4.27,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 3.86,
+            "GFS": 2.4,
+            "ICON": 2.6,
+            "GEM": 7.8
+          },
+          "fused_mm": 4.16,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 46.36,
+            "GFS": 9.0,
+            "ICON": 7.4,
+            "GEM": 21.7
+          },
+          "fused_mm": 21.12,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 26.96,
+            "GFS": 15.5,
+            "ICON": 24.7,
+            "GEM": 21.0
+          },
+          "fused_mm": 22.04,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 0.46,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.12,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 0.09,
+            "GFS": 0.4,
+            "ICON": 0.0,
+            "GEM": 1.2
+          },
+          "fused_mm": 0.42,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 1.23,
+            "GFS": 1.2,
+            "ICON": 7.6,
+            "GEM": 0.9
+          },
+          "fused_mm": 2.73,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 3.66,
+            "GFS": 5.8,
+            "ICON": 12.7,
+            "GEM": 8.1
+          },
+          "fused_mm": 7.57,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 16.58,
+            "GFS": 10.0,
+            "ICON": 10.1,
+            "GEM": 28.2
+          },
+          "fused_mm": 16.22,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 10.39,
+            "GFS": 14.8,
+            "ICON": 9.9,
+            "GEM": 22.5
+          },
+          "fused_mm": 14.4,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 5.54,
+            "GFS": 8.1,
+            "ICON": 7.4,
+            "GEM": 13.2
+          },
+          "fused_mm": 8.56,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    },
+    {
+      "date": "2026-12-14",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 3.3,
+            "GFS": 8.6,
+            "ICON": 10.2,
+            "GEM": 11.4
+          },
+          "fused_mm": 8.38,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 0.31,
+            "GFS": 0.0,
+            "ICON": 0.4,
+            "GEM": 1.0
+          },
+          "fused_mm": 0.43,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 0.92,
+            "GFS": 1.0,
+            "ICON": 0.4,
+            "GEM": 1.7
+          },
+          "fused_mm": 1.0,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 1.72,
+            "GFS": 4.9,
+            "ICON": 2.2,
+            "GEM": 7.5
+          },
+          "fused_mm": 4.08,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.7,
+            "ICON": 1.4,
+            "GEM": 4.4
+          },
+          "fused_mm": 1.62,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 0.65,
+            "GFS": 3.6,
+            "ICON": 0.0,
+            "GEM": 2.0
+          },
+          "fused_mm": 1.56,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": -0.09,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": -0.02,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    },
+    {
+      "date": "2026-12-13",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 4.61,
+            "GFS": 9.4,
+            "ICON": 3.3,
+            "GEM": 5.0
+          },
+          "fused_mm": 5.58,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 2.47,
+            "GFS": 1.2,
+            "ICON": 1.4,
+            "GEM": 0.1
+          },
+          "fused_mm": 1.29,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 4.3,
+            "GFS": 0.5,
+            "ICON": 0.5,
+            "GEM": 0.1
+          },
+          "fused_mm": 1.35,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 20.62,
+            "GFS": 20.8,
+            "ICON": 13.8,
+            "GEM": 56.8
+          },
+          "fused_mm": 28.01,
+          "risk_level": "YELLOW",
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 28.23,
+            "GFS": 8.5,
+            "ICON": 12.4,
+            "GEM": 23.7
+          },
+          "fused_mm": 18.21,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 0.62,
+            "GFS": 3.1,
+            "ICON": 2.7,
+            "GEM": 1.4
+          },
+          "fused_mm": 1.96,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 4.12,
+            "GFS": 3.9,
+            "ICON": 2.0,
+            "GEM": 7.4
+          },
+          "fused_mm": 4.36,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 1.6,
+            "GFS": 0.9,
+            "ICON": 0.0,
+            "GEM": 2.7
+          },
+          "fused_mm": 1.3,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 2.19,
+            "GFS": 0.4,
+            "ICON": 4.4,
+            "GEM": 4.5
+          },
+          "fused_mm": 2.87,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 21.46,
+            "GFS": 21.6,
+            "ICON": 21.3,
+            "GEM": 35.3
+          },
+          "fused_mm": 24.92,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 4.64,
+            "GFS": 1.6,
+            "ICON": 4.7,
+            "GEM": 4.1
+          },
+          "fused_mm": 3.76,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 6.77,
+            "GFS": 0.4,
+            "ICON": 0.0,
+            "GEM": 6.3
+          },
+          "fused_mm": 3.37,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 9.16,
+            "GFS": 28.4,
+            "ICON": 15.0,
+            "GEM": 16.3
+          },
+          "fused_mm": 17.21,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 19.48,
+            "GFS": 20.7,
+            "ICON": 26.1,
+            "GEM": 23.3
+          },
+          "fused_mm": 22.39,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 41.14,
+            "GFS": 38.3,
+            "ICON": 28.7,
+            "GEM": 52.6
+          },
+          "fused_mm": 40.19,
+          "risk_level": "YELLOW",
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 56.27,
+            "GFS": 75.2,
+            "ICON": 68.7,
+            "GEM": 76.8
+          },
+          "fused_mm": 69.24,
+          "risk_level": "ORANGE",
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 8.71,
+            "GFS": 9.1,
+            "ICON": 3.6,
+            "GEM": 2.9
+          },
+          "fused_mm": 6.08,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 2.61,
+            "GFS": 3.4,
+            "ICON": 4.4,
+            "GEM": 6.4
+          },
+          "fused_mm": 4.2,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    },
+    {
+      "date": "2026-12-11",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.1,
+            "GEM": 0.3
+          },
+          "fused_mm": 0.1,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 28.67,
+            "GFS": 11.8,
+            "ICON": 20.7,
+            "GEM": 0.5
+          },
+          "fused_mm": 15.42,
+          "risk_level": "BLUE",
+          "label_mm": null
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 24.85,
+            "GFS": 0.0,
+            "ICON": 6.4,
+            "GEM": 0.1
+          },
+          "fused_mm": 7.84,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.2,
+            "GEM": 1.0
+          },
+          "fused_mm": 0.3,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 0.51,
+            "GFS": 0.1,
+            "ICON": 0.7,
+            "GEM": 6.2
+          },
+          "fused_mm": 1.88,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 1.44,
+            "GFS": 0.5,
+            "ICON": 1.9,
+            "GEM": 8.1
+          },
+          "fused_mm": 2.98,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 0.09,
+            "GFS": 2.9,
+            "ICON": 4.6,
+            "GEM": 12.2
+          },
+          "fused_mm": 4.95,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 19.22,
+            "GFS": 7.3,
+            "ICON": 2.0,
+            "GEM": 5.0
+          },
+          "fused_mm": 8.38,
+          "risk_level": null,
+          "label_mm": null
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "risk_level": null,
+          "label_mm": null
+        }
+      ]
+    },
+    {
+      "date": "2026-12-10",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": -0.09,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": -0.02,
+          "risk_level": null,
+          "label_mm": 1.5
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 6.49,
+            "GFS": 7.1,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 3.4,
+          "risk_level": null,
+          "label_mm": 6.9
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 31.86,
+            "GFS": 7.7,
+            "ICON": 17.4,
+            "GEM": 1.2
+          },
+          "fused_mm": 14.54,
+          "risk_level": "BLUE",
+          "label_mm": 12.1
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 0.09,
+            "GFS": 0.0,
+            "ICON": 0.1,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.05,
+          "risk_level": null,
+          "label_mm": 0.0
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": -0.09,
+            "GFS": 0.0,
+            "ICON": 0.1,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "risk_level": null,
+          "label_mm": 0.0
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 3.06,
+            "GFS": 6.8,
+            "ICON": 7.7,
+            "GEM": 6.1
+          },
+          "fused_mm": 5.92,
+          "risk_level": null,
+          "label_mm": 4.8
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": -0.09,
+            "GFS": 2.6,
+            "ICON": 0.5,
+            "GEM": 1.0
+          },
+          "fused_mm": 1.0,
+          "risk_level": null,
+          "label_mm": 2.3
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 1.7,
+            "GFS": 1.3,
+            "ICON": 0.0,
+            "GEM": 1.6
+          },
+          "fused_mm": 1.15,
+          "risk_level": null,
+          "label_mm": 1.1
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "risk_level": null,
+          "label_mm": 0.0
+        }
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 3.87,
+            "GFS": 0.9,
+            "ICON": 6.3,
+            "GEM": 3.4
+          },
+          "fused_mm": 3.62,
+          "risk_level": null,
+          "label_mm": 1.4
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 5.55,
+            "GFS": 10.7,
+            "ICON": 8.9,
+            "GEM": 3.0
+          },
+          "fused_mm": 7.04,
+          "risk_level": null,
+          "label_mm": 2.5
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 42.55,
+            "GFS": 1.8,
+            "ICON": 15.4,
+            "GEM": 27.9
+          },
+          "fused_mm": 21.91,
+          "risk_level": "BLUE",
+          "label_mm": 13.4
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.7,
+            "ICON": 1.0,
+            "GEM": 0.4
+          },
+          "fused_mm": 0.53,
+          "risk_level": null,
+          "label_mm": 0.7
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 0.37,
+            "GFS": 2.9,
+            "ICON": 2.0,
+            "GEM": 3.5
+          },
+          "fused_mm": 2.19,
+          "risk_level": null,
+          "label_mm": 2.4
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 2.47,
+            "GFS": 6.4,
+            "ICON": 4.7,
+            "GEM": 3.2
+          },
+          "fused_mm": 4.19,
+          "risk_level": null,
+          "label_mm": 1.1
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 0.5,
+            "GFS": 1.1,
+            "ICON": 0.7,
+            "GEM": 2.7
+          },
+          "fused_mm": 1.25,
+          "risk_level": null,
+          "label_mm": 1.9
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 0.06,
+            "GFS": 0.8,
+            "ICON": 0.0,
+            "GEM": 0.2
+          },
+          "fused_mm": 0.27,
+          "risk_level": null,
+          "label_mm": 2.9
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.0,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.0,
+          "risk_level": null,
+          "label_mm": 0.0
+        }
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 8.31,
+            "GFS": 10.3,
+            "ICON": 5.8,
+            "GEM": 18.0
+          },
+          "fused_mm": 10.6,
+          "risk_level": "BLUE",
+          "label_mm": 3.7
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 38.5,
+            "GFS": 8.7,
+            "ICON": 13.2,
+            "GEM": 20.0
+          },
+          "fused_mm": 20.1,
+          "risk_level": "BLUE",
+          "label_mm": 18.2
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 14.25,
+            "GFS": 3.0,
+            "ICON": 10.1,
+            "GEM": 0.8
+          },
+          "fused_mm": 7.04,
+          "risk_level": null,
+          "label_mm": 10.7
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 6.1,
+            "GFS": 8.2,
+            "ICON": 1.8,
+            "GEM": 2.9
+          },
+          "fused_mm": 4.75,
+          "risk_level": null,
+          "label_mm": 5.2
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 1.2,
+            "GFS": 3.9,
+            "ICON": 0.0,
+            "GEM": 4.3
+          },
+          "fused_mm": 2.35,
+          "risk_level": null,
+          "label_mm": 6.4
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 1.11,
+            "GFS": 3.6,
+            "ICON": 0.2,
+            "GEM": 3.1
+          },
+          "fused_mm": 2.0,
+          "risk_level": null,
+          "label_mm": 2.0
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 3.32,
+            "GFS": 5.0,
+            "ICON": 0.0,
+            "GEM": 3.2
+          },
+          "fused_mm": 2.88,
+          "risk_level": null,
+          "label_mm": 4.8
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 0.0,
+            "GFS": 0.3,
+            "ICON": 0.0,
+            "GEM": 0.1
+          },
+          "fused_mm": 0.1,
+          "risk_level": null,
+          "label_mm": 0.0
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 1.59,
+            "GFS": 0.9,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.62,
+          "risk_level": null,
+          "label_mm": 0.4
+        }
+      ]
+    },
+    {
+      "date": "2026-12-07",
+      "cities": [
+        {
+          "city": "武汉",
+          "models": {
+            "ECMWF": 5.62,
+            "GFS": 3.5,
+            "ICON": 2.0,
+            "GEM": 20.0
+          },
+          "fused_mm": 7.78,
+          "risk_level": null,
+          "label_mm": 11.6
+        },
+        {
+          "city": "广州",
+          "models": {
+            "ECMWF": 10.55,
+            "GFS": 5.6,
+            "ICON": 5.5,
+            "GEM": 18.1
+          },
+          "fused_mm": 9.94,
+          "risk_level": null,
+          "label_mm": 3.8
+        },
+        {
+          "city": "香港",
+          "models": {
+            "ECMWF": 7.33,
+            "GFS": 1.9,
+            "ICON": 3.1,
+            "GEM": 1.4
+          },
+          "fused_mm": 3.43,
+          "risk_level": null,
+          "label_mm": 0.9
+        },
+        {
+          "city": "上海",
+          "models": {
+            "ECMWF": 3.8,
+            "GFS": 4.2,
+            "ICON": 1.4,
+            "GEM": 5.5
+          },
+          "fused_mm": 3.72,
+          "risk_level": null,
+          "label_mm": 1.1
+        },
+        {
+          "city": "杭州",
+          "models": {
+            "ECMWF": 2.06,
+            "GFS": 18.9,
+            "ICON": 0.6,
+            "GEM": 4.7
+          },
+          "fused_mm": 6.57,
+          "risk_level": null,
+          "label_mm": 3.1
+        },
+        {
+          "city": "长沙",
+          "models": {
+            "ECMWF": 2.69,
+            "GFS": 1.6,
+            "ICON": 0.5,
+            "GEM": 3.1
+          },
+          "fused_mm": 1.97,
+          "risk_level": null,
+          "label_mm": 3.1
+        },
+        {
+          "city": "南昌",
+          "models": {
+            "ECMWF": 4.55,
+            "GFS": 5.9,
+            "ICON": 0.2,
+            "GEM": 2.0
+          },
+          "fused_mm": 3.16,
+          "risk_level": null,
+          "label_mm": 4.4
+        },
+        {
+          "city": "南宁",
+          "models": {
+            "ECMWF": 0.21,
+            "GFS": 0.1,
+            "ICON": 0.0,
+            "GEM": 0.0
+          },
+          "fused_mm": 0.08,
+          "risk_level": null,
+          "label_mm": 0.1
+        },
+        {
+          "city": "郑州",
+          "models": {
+            "ECMWF": 10.23,
+            "GFS": 9.6,
+            "ICON": 4.3,
+            "GEM": 6.3
+          },
+          "fused_mm": 7.61,
+          "risk_level": null,
+          "label_mm": 3.6
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "训练好的模型参数（技能权重、Stacking 系数与概率阈值）全部冻结自 2024/2025 年，不在最新数据上重新拟合。",
+    "最新观察窗从 2026-10-01 开始，未参与训练、调参或 2026 测试年主结果；其间 ERA5 标签发布滞后数日，未发布标签的日期只做预测、不做评分。",
+    "四模式输入为 Open-Meteo previous-runs 的 previous_day1（提前 24 小时签发）日累计降水；ERA5 仅为代理标签，非站点实测。",
+    "风险等级为教学等级（>=10 BLUE、>=25 YELLOW、>=50 ORANGE），不代表国家气象台官方预警信号。"
+  ]
+}

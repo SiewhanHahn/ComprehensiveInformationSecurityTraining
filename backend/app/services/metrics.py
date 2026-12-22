@@ -1,11 +1,23 @@
+# Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.
+# 版权所有，保留所有权利。仅限课程考核评阅，详见 LICENSE / Course evaluation only; see LICENSE.
+
 import json
 from pathlib import Path
 from threading import Lock
 
-from ..schemas import AblationSummaryOut, ExperimentDetail, ExperimentListItem, MetricBundle
+from ..schemas import (
+    AblationSummaryOut,
+    ExperimentDetail,
+    ExperimentListItem,
+    LatestPredictionsOut,
+    MetricBundle,
+    ModelAblationOut,
+)
 
 POOLED_PATH = Path(__file__).resolve().parents[3] / "data" / "results" / "pooled.json"
 ABLATION_PATH = Path(__file__).resolve().parents[3] / "data" / "results" / "ablation_summary.json"
+MODEL_ABLATION_PATH = Path(__file__).resolve().parents[3] / "data" / "results" / "model_ablation_summary.json"
+LATEST_PREDICTIONS_PATH = Path(__file__).resolve().parents[3] / "data" / "results" / "latest_predictions.json"
 
 LABEL_NOTE = (
     "标签为 ERA5 再分析日累计降水（代理标签，非站点实测）；"
@@ -119,3 +131,34 @@ def get_ablation_summary() -> AblationSummaryOut | None:
     if raw is None:
         return None
     return AblationSummaryOut(**raw)
+
+
+_extra_lock = Lock()
+_extra_cache: dict[str, tuple[float, dict]] = {}
+
+
+def _load_json_cached(path: Path) -> dict | None:
+    if not path.exists():
+        return None
+    key = str(path)
+    mtime = path.stat().st_mtime
+    with _extra_lock:
+        cached = _extra_cache.get(key)
+        if cached is None or cached[0] != mtime:
+            with path.open("r", encoding="utf-8") as f:
+                _extra_cache[key] = (mtime, json.load(f))
+        return _extra_cache[key][1]
+
+
+def get_model_ablation_summary() -> ModelAblationOut | None:
+    raw = _load_json_cached(MODEL_ABLATION_PATH)
+    if raw is None:
+        return None
+    return ModelAblationOut(**raw)
+
+
+def get_latest_predictions() -> LatestPredictionsOut | None:
+    raw = _load_json_cached(LATEST_PREDICTIONS_PATH)
+    if raw is None:
+        return None
+    return LatestPredictionsOut(**raw)

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.
+// 版权所有，保留所有权利。仅限课程考核评阅，详见 LICENSE / Course evaluation only; see LICENSE.
+
 import { appearance } from '../ui/appearance'
 import {
   getAxisStyle,
@@ -297,7 +300,7 @@ export function coverageBar(perCity, expected, nameOf) {
   }
 }
 
-export function chinaMap(points) {
+export function chinaMap(points, view = {}) {
   const theme = currentTheme()
   const signalColors = getSignalColors(theme)
   const active = points.filter((p) => p.count > 0)
@@ -322,9 +325,10 @@ export function chinaMap(points) {
     },
     geo: {
       map: 'china',
-      roam: false,
-      zoom: 1.32,
-      center: [104, 35],
+      roam: true,
+      scaleLimit: { min: 0.9, max: 6.0 },
+      zoom: view.zoom ?? 1.32,
+      center: view.center ?? [104, 35],
       label: { show: false },
       itemStyle: {
         areaColor: theme.mapArea,
@@ -377,6 +381,361 @@ export function chinaMap(points) {
         labelLayout: { hideOverlap: true },
         data: toData(idle)
       }
+    ]
+  }
+}
+
+export function leaveOneOutBar(rows) {
+  const theme = currentTheme()
+  const items = [...rows].sort((a, b) => a.contribution_points - b.contribution_points)
+  return {
+    ...baseConfig(theme),
+    grid: { left: 10, right: 52, top: 30, bottom: 8, containLabel: true },
+    tooltip: {
+      ...getTooltipStyle(theme),
+      trigger: 'axis',
+      axisPointer: { type: 'shadow', shadowStyle: { color: theme.barShadow } },
+      formatter: (params) => {
+        const row = items[params[0].dataIndex]
+        const contrib = row.contribution_points
+        return `${row.label}<br/>贡献度 ${contrib >= 0 ? '+' : ''}${contrib.toFixed(2)} 点` +
+          `<br/>ΔF1 ${row.delta_f1_vs_four >= 0 ? '+' : ''}${row.delta_f1_vs_four.toFixed(2)}`
+      }
+    },
+    xAxis: {
+      type: 'value',
+      name: '贡献度（百分点）',
+      nameTextStyle: { color: theme.faint, fontSize: 11 },
+      ...getAxisStyle(theme)
+    },
+    yAxis: {
+      type: 'category',
+      data: items.map((r) => r.label),
+      ...getAxisStyle(theme, { splitLine: { show: false } })
+    },
+    series: [
+      {
+        type: 'bar',
+        barWidth: 18,
+        data: items.map((r) => ({
+          value: r.contribution_points,
+          itemStyle: {
+            color: r.contribution_points >= 0 ? theme.green : theme.red,
+            borderRadius: r.contribution_points >= 0 ? [0, 6, 6, 0] : [6, 0, 0, 6]
+          }
+        })),
+        label: {
+          show: true,
+          position: 'right',
+          color: theme.muted,
+          fontSize: 11,
+          formatter: (p) => `${p.value >= 0 ? '+' : ''}${Number(p.value).toFixed(2)}`
+        }
+      }
+    ]
+  }
+}
+
+export function buildLivePrecipOption(futureDays = [], pastComparison = [], fusionLabel = '四模式融合') {
+  const theme = currentTheme()
+  const allDays = [...pastComparison, ...futureDays]
+  const labels = allDays.map((d) => `${d.date.slice(5)}${d.is_past ? '(实况)' : ''}`)
+  const modelMeta = [
+    { key: 'ecmwf_ifs025', name: 'ECMWF', color: '#60a5fa' },
+    { key: 'gfs_global', name: 'GFS', color: '#a78bfa' },
+    { key: 'icon_global', name: 'ICON', color: '#34d399' },
+    { key: 'gem_global', name: 'GEM', color: '#f59e0b' }
+  ]
+
+  return {
+    ...baseConfig(theme),
+    tooltip: {
+      ...getTooltipStyle(theme),
+      trigger: 'axis',
+      axisPointer: { type: 'cross' }
+    },
+    legend: {
+      top: 4,
+      textStyle: { color: theme.muted, fontSize: 11 },
+      data: [fusionLabel, '实况参考', ...modelMeta.map((m) => m.name)]
+    },
+    grid: { left: 12, right: 18, top: 44, bottom: 16, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: labels,
+      ...getAxisStyle(theme, { splitLine: { show: false } })
+    },
+    yAxis: {
+      type: 'value',
+      name: 'mm/24h',
+      nameTextStyle: { color: theme.faint, fontSize: 11 },
+      ...getAxisStyle(theme)
+    },
+    series: [
+      {
+        name: '实况参考',
+        type: 'bar',
+        barMaxWidth: 26,
+        itemStyle: { color: 'rgba(16, 185, 129, 0.45)', borderRadius: [4, 4, 0, 0] },
+        data: allDays.map((d) => (d.is_past ? d.observed_mm : null))
+      },
+      {
+        name: fusionLabel,
+        type: 'line',
+        smooth: true,
+        symbolSize: 8,
+        lineStyle: { width: 3, color: theme.blue },
+        itemStyle: { color: theme.blue },
+        data: allDays.map((d) => d.fused_active_mm ?? d.fused_mean_mm),
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          label: { color: theme.faint, fontSize: 10 },
+          data: [
+            { yAxis: 10, name: '中雨 10mm', lineStyle: { color: '#3b82f6', type: 'dashed', width: 1 } },
+            { yAxis: 25, name: '大雨 25mm', lineStyle: { color: '#f59e0b', type: 'dashed', width: 1 } }
+          ]
+        }
+      },
+      ...modelMeta.map((m) => ({
+        name: m.name,
+        type: 'line',
+        smooth: true,
+        symbolSize: 4,
+        lineStyle: { width: 1.5, type: 'dashed', color: m.color, opacity: 0.85 },
+        itemStyle: { color: m.color },
+        data: allDays.map((d) => d.models?.[m.key] ?? null)
+      }))
+    ]
+  }
+}
+
+export function buildLiveHazardOption(futureDays = [], pastComparison = [], metricKey = 'precip', fusionLabel = '四模式融合') {
+  if (metricKey === 'precip') {
+    return buildLivePrecipOption(futureDays, pastComparison, fusionLabel)
+  }
+
+  const theme = currentTheme()
+  const allDays = [...pastComparison, ...futureDays]
+  const labels = allDays.map((d) => `${d.date.slice(5)}${d.is_past ? '(实况)' : ''}`)
+  const modelMeta = [
+    { key: 'ecmwf_ifs025', name: 'ECMWF', color: '#60a5fa' },
+    { key: 'gfs_global', name: 'GFS', color: '#a78bfa' },
+    { key: 'icon_global', name: 'ICON', color: '#34d399' },
+    { key: 'gem_global', name: 'GEM', color: '#f59e0b' }
+  ]
+
+  const base = {
+    ...baseConfig(theme),
+    tooltip: {
+      ...getTooltipStyle(theme),
+      trigger: 'axis',
+      axisPointer: { type: 'cross' }
+    },
+    grid: { left: 12, right: 18, top: 44, bottom: 16, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: labels,
+      ...getAxisStyle(theme, { splitLine: { show: false } })
+    }
+  }
+
+  if (metricKey === 'wind') {
+    return {
+      ...base,
+      legend: {
+        top: 4,
+        textStyle: { color: theme.muted, fontSize: 11 },
+        data: ['四模式峰值风速', '峰值阵风', '实况最大风速', ...modelMeta.map((m) => m.name)]
+      },
+      yAxis: { type: 'value', name: 'm/s', nameTextStyle: { color: theme.faint, fontSize: 11 }, ...getAxisStyle(theme) },
+      series: [
+        {
+          name: '实况最大风速',
+          type: 'bar',
+          barMaxWidth: 24,
+          itemStyle: { color: 'rgba(16, 185, 129, 0.4)', borderRadius: [4, 4, 0, 0] },
+          data: allDays.map((d) => (d.is_past ? d.observed_wind_ms : null))
+        },
+        {
+          name: '峰值阵风',
+          type: 'line',
+          smooth: true,
+          symbolSize: 6,
+          lineStyle: { width: 2, color: '#ef4444' },
+          itemStyle: { color: '#ef4444' },
+          data: allDays.map((d) => d.metrics?.gust_max_ms ?? null)
+        },
+        {
+          name: '四模式峰值风速',
+          type: 'line',
+          smooth: true,
+          symbolSize: 8,
+          lineStyle: { width: 3, color: theme.blue },
+          itemStyle: { color: theme.blue },
+          data: allDays.map((d) => d.metrics?.wind_max_ms ?? null),
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            label: { color: theme.faint, fontSize: 10 },
+            data: [
+              { yAxis: 17.2, name: '热带风暴/雷暴大风 17.2m/s', lineStyle: { color: '#f59e0b', type: 'dashed', width: 1 } }
+            ]
+          }
+        },
+        ...modelMeta.map((m) => ({
+          name: m.name,
+          type: 'line',
+          smooth: true,
+          symbolSize: 4,
+          lineStyle: { width: 1.4, type: 'dashed', color: m.color, opacity: 0.8 },
+          itemStyle: { color: m.color },
+          data: allDays.map((d) => d.models_by_var?.wind?.[m.key] ?? null)
+        }))
+      ]
+    }
+  }
+
+  if (metricKey === 'snow') {
+    return {
+      ...base,
+      legend: {
+        top: 4,
+        textStyle: { color: theme.muted, fontSize: 11 },
+        data: ['四模式均值降雪', ...modelMeta.map((m) => m.name)]
+      },
+      yAxis: { type: 'value', name: 'cm/24h', nameTextStyle: { color: theme.faint, fontSize: 11 }, ...getAxisStyle(theme) },
+      series: [
+        {
+          name: '四模式均值降雪',
+          type: 'line',
+          smooth: true,
+          symbolSize: 8,
+          lineStyle: { width: 3, color: theme.blue },
+          itemStyle: { color: theme.blue },
+          data: allDays.map((d) => d.metrics?.snowfall_cm ?? null),
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            label: { color: theme.faint, fontSize: 10 },
+            data: [
+              { yAxis: 5, name: '大雪 5cm', lineStyle: { color: '#3b82f6', type: 'dashed', width: 1 } }
+            ]
+          }
+        },
+        ...modelMeta.map((m) => ({
+          name: m.name,
+          type: 'line',
+          smooth: true,
+          symbolSize: 4,
+          lineStyle: { width: 1.4, type: 'dashed', color: m.color, opacity: 0.8 },
+          itemStyle: { color: m.color },
+          data: allDays.map((d) => d.models_by_var?.snow?.[m.key] ?? null)
+        }))
+      ]
+    }
+  }
+
+  if (metricKey === 'cape') {
+    return {
+      ...base,
+      legend: {
+        top: 4,
+        textStyle: { color: theme.muted, fontSize: 11 },
+        data: ['四模式峰值 CAPE', ...modelMeta.map((m) => m.name)]
+      },
+      yAxis: { type: 'value', name: 'J/kg', nameTextStyle: { color: theme.faint, fontSize: 11 }, ...getAxisStyle(theme) },
+      series: [
+        {
+          name: '四模式峰值 CAPE',
+          type: 'line',
+          smooth: true,
+          symbolSize: 8,
+          lineStyle: { width: 3, color: theme.blue },
+          itemStyle: { color: theme.blue },
+          data: allDays.map((d) => d.metrics?.cape_max_jkg ?? null),
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            label: { color: theme.faint, fontSize: 10 },
+            data: [
+              { yAxis: 1000, name: '雷电较易发生 1000J/kg', lineStyle: { color: '#f59e0b', type: 'dashed', width: 1 } }
+            ]
+          }
+        },
+        ...modelMeta.map((m) => ({
+          name: m.name,
+          type: 'line',
+          smooth: true,
+          symbolSize: 4,
+          lineStyle: { width: 1.4, type: 'dashed', color: m.color, opacity: 0.8 },
+          itemStyle: { color: m.color },
+          data: allDays.map((d) => d.models_by_var?.cape?.[m.key] ?? null)
+        }))
+      ]
+    }
+  }
+
+  // metricKey === 'temp'
+  return {
+    ...base,
+    legend: {
+      top: 4,
+      textStyle: { color: theme.muted, fontSize: 11 },
+      data: ['最高气温', '最低气温', '48h 降温幅度', '实况最高温', ...modelMeta.map((m) => m.name)]
+    },
+    yAxis: { type: 'value', name: '°C', nameTextStyle: { color: theme.faint, fontSize: 11 }, ...getAxisStyle(theme) },
+    series: [
+      {
+        name: '48h 降温幅度',
+        type: 'bar',
+        barMaxWidth: 22,
+        itemStyle: { color: 'rgba(56, 189, 248, 0.35)', borderRadius: [4, 4, 0, 0] },
+        data: allDays.map((d) => d.metrics?.temp_drop_48h_c ?? null)
+      },
+      {
+        name: '实况最高温',
+        type: 'scatter',
+        symbolSize: 9,
+        itemStyle: { color: '#10b981' },
+        data: allDays.map((d) => (d.is_past ? d.observed_tmax_c : null))
+      },
+      {
+        name: '最高气温',
+        type: 'line',
+        smooth: true,
+        symbolSize: 7,
+        lineStyle: { width: 3, color: '#ef4444' },
+        itemStyle: { color: '#ef4444' },
+        data: allDays.map((d) => d.metrics?.temp_max_c ?? null),
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          label: { color: theme.faint, fontSize: 10 },
+          data: [
+            { yAxis: 35, name: '高温 35°C', lineStyle: { color: '#ef4444', type: 'dashed', width: 1 } },
+            { yAxis: 8, name: '寒潮降温 8°C', lineStyle: { color: '#38bdf8', type: 'dashed', width: 1 } }
+          ]
+        }
+      },
+      {
+        name: '最低气温',
+        type: 'line',
+        smooth: true,
+        symbolSize: 6,
+        lineStyle: { width: 2.5, color: '#38bdf8' },
+        itemStyle: { color: '#38bdf8' },
+        data: allDays.map((d) => d.metrics?.temp_min_c ?? null)
+      },
+      ...modelMeta.map((m) => ({
+        name: m.name,
+        type: 'line',
+        smooth: true,
+        symbolSize: 3,
+        lineStyle: { width: 1.2, type: 'dashed', color: m.color, opacity: 0.7 },
+        itemStyle: { color: m.color },
+        data: allDays.map((d) => d.models_by_var?.tmax?.[m.key] ?? null)
+      }))
     ]
   }
 }

@@ -7,7 +7,10 @@
           共 {{ summary.total }} 类灾种 · {{ summary.key ?? 4 }} 类重点闭环 · {{ summary.basic ?? 4 }} 类基本预测
         </span>
       </div>
-      <div class="page-actions">
+      <div class="page-actions" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+        <router-link class="btn btn-secondary btn-sm" to="/live">
+          查看实时未来多灾种预报 →
+        </router-link>
         <div class="segmented" role="tablist" aria-label="多灾种工作区切换">
           <button
             v-for="tab in sectionTabs"
@@ -465,13 +468,14 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { apiFetch } from '../api'
 import { auth } from '../auth'
 import EmptyState from '../components/EmptyState.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import TableSkeleton from '../components/TableSkeleton.vue'
 
+const route = useRoute()
 const router = useRouter()
 
 const hazards = ref([])
@@ -754,8 +758,16 @@ async function load() {
     const data = await apiFetch('/hazards')
     hazards.value = data.hazards || []
     if (data.summary) summary.value = data.summary
-    const firstKey = keyHazards.value.find((h) => h.code === 'TYPHOON') || keyHazards.value[0]
-    const firstBasic = basicHazards.value.find((h) => h.code === 'HEATWAVE') || basicHazards.value[0]
+    const qHazard = String(route?.query?.hazard || '').toUpperCase()
+    const matchedKey = keyHazards.value.find((h) => h.code === qHazard)
+    const matchedBasic = basicHazards.value.find((h) => h.code === qHazard)
+    const firstKey = matchedKey || keyHazards.value.find((h) => h.code === 'TYPHOON') || keyHazards.value[0]
+    const firstBasic = matchedBasic || basicHazards.value.find((h) => h.code === 'HEATWAVE') || basicHazards.value[0]
+    if (matchedBasic) {
+      activeSection.value = 'basic'
+    } else if (matchedKey) {
+      activeSection.value = 'key'
+    }
     const tasks = []
     if (firstKey) {
       activeKeyCode.value = firstKey.code

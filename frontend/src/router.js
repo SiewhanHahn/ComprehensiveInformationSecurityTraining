@@ -5,6 +5,7 @@ import { apiFetch } from './api'
 const routes = [
   { path: '/login', component: () => import('./views/Login.vue'), meta: { public: true } },
   { path: '/', component: () => import('./views/Dashboard.vue') },
+  { path: '/live', component: () => import('./views/LiveForecast.vue') },
   { path: '/monitor', component: () => import('./views/Monitor.vue') },
   { path: '/replay', component: () => import('./views/Replay.vue') },
   { path: '/metrics', component: () => import('./views/Metrics.vue') },

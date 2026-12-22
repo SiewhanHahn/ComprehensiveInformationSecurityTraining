@@ -223,6 +223,291 @@
       </div>
     </section>
 
+    <section v-if="modelAblation && currentModelAblation" class="card" style="margin-top: 16px" aria-labelledby="m-model-ablation">
+      <div class="card-head">
+        <div>
+          <h3 id="m-model-ablation" class="card-title">模式级消融（4→3 留一法 · 4→2 两两组合）</h3>
+          <span class="card-subtitle">
+            2026 测试集 n={{ currentModelAblation.test_n }} · 正类 {{ currentModelAblation.test_positives }} · 等权均值
+          </span>
+        </div>
+        <div class="segmented" role="tablist" aria-label="模式级消融阈值切换">
+          <button
+            v-for="blk in modelAblation.thresholds"
+            :key="blk.threshold_mm_24h"
+            type="button"
+            class="segmented-btn"
+            :class="{ 'is-active': selectedModelThreshold === blk.threshold_mm_24h }"
+            @click="selectedModelThreshold = blk.threshold_mm_24h"
+          >
+            {{ Math.round(blk.threshold_mm_24h) }}mm/24h
+          </button>
+        </div>
+      </div>
+
+      <p class="muted" style="margin-top: 0">
+        四模式等权 F1 {{ currentModelAblation.full.test.f1.toFixed(4) }}
+        <template v-if="currentModelAblation.frozen_reference">
+          · 冻结主表 {{ currentModelAblation.frozen_reference.fusion_mean_test_f1.toFixed(4) }}（{{
+            signed(currentModelAblation.frozen_reference.f1_drift_points)
+          }}）
+        </template>
+      </p>
+
+      <h4 class="subgrid-title" style="margin-top: 14px">留一法（4→3）</h4>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">被去掉的模式</th>
+              <th scope="col">剩余 3 模式</th>
+              <th scope="col">2025 F1</th>
+              <th scope="col">2026 F1</th>
+              <th scope="col">ΔF1 vs 四模式</th>
+              <th scope="col">贡献度（点）</th>
+              <th scope="col">判定</th>
+              <th scope="col">95% CI</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in currentModelAblation.leave_one_out" :key="row.model">
+              <td><strong>{{ row.label }}</strong></td>
+              <td>
+                {{ row.subset_models.map((m) => modelAblation.model_labels[m] || m).join(' + ') }}
+                <span v-if="row.subset_id === bestTripleId" class="tag-pill" style="margin-left: 6px">验证选优</span>
+              </td>
+              <td class="num">{{ row.val_f1.toFixed(4) }}</td>
+              <td class="num cell-accent">{{ row.test_f1.toFixed(4) }}</td>
+              <td class="num" :class="row.delta_f1_vs_four > 0 ? 'success' : (row.delta_f1_vs_four < 0 ? 'error' : '')">
+                {{ signed(row.delta_f1_vs_four) }}
+              </td>
+              <td class="num" :class="row.contribution_points > 0 ? 'success' : (row.contribution_points < 0 ? 'error' : '')">
+                {{ signed(row.contribution_points) }}
+              </td>
+              <td>{{ verdictText(row.verdict) }}</td>
+              <td class="num">
+                <template v-if="row.bootstrap_vs_full && row.bootstrap_vs_full.ci95_low != null">
+                  [{{ row.bootstrap_vs_full.ci95_low }}, {{ row.bootstrap_vs_full.ci95_high }}]
+                </template>
+                <template v-else>—</template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <ChartPanel
+        title="留一法贡献度（2026 测试集）"
+        subtitle="F1(四模式) − F1(留一) · 正=贡献，负=拖累"
+        :option="modelContributionOption"
+        :height="250"
+        aria-label="留一法模式贡献度条形图"
+      />
+
+      <div class="ablation-subgrids">
+        <div>
+          <h4 class="subgrid-title">4→2 两两组合（等权）</h4>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr><th scope="col">两模式组合</th><th scope="col">验证 F1</th><th scope="col">测试 F1</th><th scope="col">ΔF1 vs 四模式</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in pairSubsets" :key="row.id">
+                  <td>
+                    {{ row.name }}
+                    <span v-if="row.id === bestPairId" class="tag-pill" style="margin-left: 6px">验证选优</span>
+                  </td>
+                  <td class="num">{{ row.val_f1.toFixed(4) }}</td>
+                  <td class="num cell-accent">{{ row.test.f1.toFixed(4) }}</td>
+                  <td class="num" :class="row.delta_f1_vs_four > 0 ? 'success' : (row.delta_f1_vs_four < 0 ? 'error' : '')">
+                    {{ signed(row.delta_f1_vs_four) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="subgrid-title">分城市主导模式（2026 测试集）</h4>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th scope="col">城市</th>
+                  <th scope="col">最佳单模式</th>
+                  <th scope="col">最差单模式</th>
+                  <th scope="col">四模式 F1</th>
+                  <th scope="col">最有用模式</th>
+                  <th scope="col">最拖累模式</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="s in currentModelAblation.per_site" :key="s.city">
+                  <td>{{ s.city }}</td>
+                  <td>{{ modelShort(s.best_single_model) }} ({{ s.single_f1[s.best_single_model].toFixed(3) }})</td>
+                  <td>{{ modelShort(s.worst_single_model) }} ({{ s.single_f1[s.worst_single_model].toFixed(3) }})</td>
+                  <td class="num cell-accent">{{ s.full_f1.toFixed(4) }}</td>
+                  <td>{{ modelShort(s.most_valuable_model) }} ({{ signed(s.loo_contribution[s.most_valuable_model]) }})</td>
+                  <td :class="s.loo_contribution[s.most_harmful_model] < 0 ? 'error' : ''">
+                    {{ modelShort(s.most_harmful_model) }} ({{ signed(s.loo_contribution[s.most_harmful_model]) }})
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h4 class="subgrid-title" style="margin-top: 14px">分季节留一贡献（2026 测试集）</h4>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th scope="col">季节</th>
+                  <th scope="col">正类/样本</th>
+                  <th v-for="m in modelAblation.models" :key="m" scope="col">{{ modelShort(m) }}</th>
+                  <th scope="col">四模式 F1</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="sea in currentModelAblation.per_season" :key="sea.season">
+                  <td>{{ sea.season }}</td>
+                  <td class="num">{{ sea.positives }}/{{ sea.n }}</td>
+                  <td
+                    v-for="m in modelAblation.models"
+                    :key="m"
+                    class="num"
+                    :class="sea.loo_contribution[m] > 0 ? 'success' : (sea.loo_contribution[m] < 0 ? 'error' : '')"
+                  >
+                    {{ signed(sea.loo_contribution[m]) }}
+                  </td>
+                  <td class="num cell-accent">{{ sea.full_f1.toFixed(4) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="latestPred" class="card" style="margin-top: 16px" aria-labelledby="m-latest">
+      <div class="card-head">
+        <div>
+          <h3 id="m-latest" class="card-title">最新数据预测（{{ latestPred.window.start }} 至 {{ latestPred.window.end }}）</h3>
+          <span class="card-subtitle">
+            参数冻结自 2024/2025 · 预报日 {{ latestPred.latest_day }} · 标签日 {{ latestPred.latest_label_day }}
+          </span>
+        </div>
+        <div class="segmented" role="tablist" aria-label="最新预测阈值切换">
+          <button
+            v-for="blk in latestPred.thresholds"
+            :key="blk.threshold_mm_24h"
+            type="button"
+            class="segmented-btn"
+            :class="{ 'is-active': selectedLatestThreshold === blk.threshold_mm_24h }"
+            @click="selectedLatestThreshold = blk.threshold_mm_24h"
+          >
+            {{ Math.round(blk.threshold_mm_24h) }}mm/24h
+          </button>
+        </div>
+      </div>
+
+      <h4 class="subgrid-title" style="margin-top: 0">
+        最新观察窗评估（有标签 {{ latestPred.n_labelled_city_days }} / {{ latestPred.n_total_city_days }} 站日）
+      </h4>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">方案</th>
+              <th scope="col">精确率</th>
+              <th scope="col">召回率</th>
+              <th scope="col">误报率</th>
+              <th scope="col">F1</th>
+              <th scope="col">AUC</th>
+              <th scope="col">TP / FP / FN / TN</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="m in currentLatest.methods" :key="m.id">
+              <td><strong>{{ m.name }}</strong></td>
+              <td class="num">{{ fmt4(m.window.precision) }}</td>
+              <td class="num">{{ fmt4(m.window.recall) }}</td>
+              <td class="num">{{ fmt4(m.window.fpr) }}</td>
+              <td class="num cell-accent">{{ fmt4(m.window.f1) }}</td>
+              <td class="num">{{ fmt4(m.window.auc) }}</td>
+              <td class="num">
+                <template v-if="m.window.confusion">
+                  {{ m.window.confusion.tp }} / {{ m.window.confusion.fp }} / {{ m.window.confusion.fn }} / {{ m.window.confusion.tn }}
+                </template>
+                <template v-else>—</template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4 class="subgrid-title" style="margin-top: 14px">最新预报日 {{ latestPred.latest_day }}（等权融合，mm）</h4>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">城市</th>
+              <th v-for="m in latestPred.models" :key="m" scope="col">{{ latestPred.model_labels[m] || m }}</th>
+              <th scope="col">等权融合</th>
+              <th scope="col">技能加权</th>
+              <th scope="col">Stacking 概率</th>
+              <th scope="col">教学等级</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="c in currentLatest.latest_day_cities" :key="c.city">
+              <td>{{ c.city }}</td>
+              <td v-for="m in latestPred.models" :key="m" class="num">{{ c.models[latestPred.model_labels[m] || m] }}</td>
+              <td class="num cell-accent">{{ c.fused_mm }}</td>
+              <td class="num">{{ c.skill_mm }}</td>
+              <td class="num">{{ c.stacking_prob.toFixed(4) }}</td>
+              <td>{{ riskText(c.risk_level) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4 class="subgrid-title" style="margin-top: 14px">最近 {{ latestPred.recent_days.length }} 天逐日预报（mm）</h4>
+      <div class="field" style="max-width: 260px">
+        <label class="field-label" for="m-latest-city">城市</label>
+        <select id="m-latest-city" v-model="selectedLatestCity">
+          <option v-for="c in latestCities" :key="c" :value="c">{{ c }}</option>
+        </select>
+      </div>
+      <div class="table-wrap" style="margin-top: 10px">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">日期（UTC）</th>
+              <th v-for="m in latestPred.models" :key="m" scope="col">{{ latestPred.model_labels[m] || m }}</th>
+              <th scope="col">等权融合</th>
+              <th scope="col">教学等级</th>
+              <th scope="col">ERA5 代理标签</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="day in recentForCity" :key="day.date">
+              <td class="num">{{ day.date }}</td>
+              <td v-for="m in latestPred.models" :key="m" class="num">{{ day.row ? day.row.models[latestPred.model_labels[m] || m] : '—' }}</td>
+              <td class="num cell-accent">{{ day.row ? day.row.fused_mm : '—' }}</td>
+              <td>{{ day.row ? riskText(day.row.risk_level) : '—' }}</td>
+              <td class="num">{{ day.row && day.row.label_mm != null ? day.row.label_mm : '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="muted" style="margin: 12px 0 0">
+        注：参数冻结自 2024/2025；最新窗口不参与训练、调参或 2026 测试；ERA5 为代理标签，教学等级不代表官方预警。
+      </p>
+    </section>
+
     <section v-if="ablation && ablation.negative_results?.length" class="card" style="margin-top: 16px" aria-labelledby="m-neg">
       <div class="card-head">
         <h3 id="m-neg" class="card-title">已验证负结果对照（防泄漏与方法边界）</h3>
@@ -241,6 +526,8 @@
     </section>
 
     <p v-else-if="ablationError" class="muted" style="margin-top: 12px">消融对比暂不可用：{{ ablationError }}</p>
+    <p v-if="modelAblationError" class="muted" style="margin-top: 12px">模式级消融暂不可用：{{ modelAblationError }}</p>
+    <p v-if="latestError" class="muted" style="margin-top: 12px">最新数据预测暂不可用：{{ latestError }}</p>
   </div>
 </template>
 
@@ -248,7 +535,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { apiFetch } from '../api'
 import ChartPanel from '../components/ChartPanel.vue'
-import { baselineRadar } from '../charts/options'
+import { baselineRadar, leaveOneOutBar } from '../charts/options'
+import { RISK_LEVEL } from '../ui/labels'
 
 const experiments = ref([])
 const version = ref('10mm')
@@ -258,6 +546,15 @@ const selectedAblationThreshold = ref(10)
 const ablationError = ref('')
 const loading = ref(true)
 const error = ref('')
+
+const modelAblation = ref(null)
+const selectedModelThreshold = ref(10)
+const modelAblationError = ref('')
+
+const latestPred = ref(null)
+const selectedLatestThreshold = ref(10)
+const latestError = ref('')
+const selectedLatestCity = ref('武汉')
 
 const radarOption = computed(() =>
   detail.value ? baselineRadar(detail.value.baseline, detail.value.fusion) : null
@@ -269,11 +566,93 @@ const currentAblation = computed(() => {
   return list.find((t) => Number(t.threshold_mm_24h) === Number(selectedAblationThreshold.value)) || list[0]
 })
 
+const currentModelAblation = computed(() => {
+  const list = modelAblation.value?.thresholds
+  if (!Array.isArray(list) || !list.length) return null
+  return list.find((t) => Number(t.threshold_mm_24h) === Number(selectedModelThreshold.value)) || list[0]
+})
+
+const pairSubsets = computed(() => {
+  const cur = currentModelAblation.value
+  return cur && Array.isArray(cur.subsets) ? cur.subsets.filter((s) => s.kind === 'pair') : []
+})
+
+const bestPairId = computed(() => {
+  const by = currentModelAblation.value?.val_selected?.by_size
+  if (!Array.isArray(by)) return ''
+  const row = by.find((r) => Number(r.size) === 2)
+  return row ? row.id : ''
+})
+
+const bestTripleId = computed(() => {
+  const by = currentModelAblation.value?.val_selected?.by_size
+  if (!Array.isArray(by)) return ''
+  const row = by.find((r) => Number(r.size) === 3)
+  return row ? row.id : ''
+})
+
+const modelContributionOption = computed(() => {
+  const cur = currentModelAblation.value
+  return cur && Array.isArray(cur.leave_one_out) ? leaveOneOutBar(cur.leave_one_out) : null
+})
+
+const currentLatest = computed(() => {
+  const list = latestPred.value?.thresholds
+  if (!Array.isArray(list) || !list.length) return null
+  return list.find((t) => Number(t.threshold_mm_24h) === Number(selectedLatestThreshold.value)) || list[0]
+})
+
+const latestCities = computed(() => {
+  const cur = currentLatest.value
+  if (cur && Array.isArray(cur.latest_day_cities) && cur.latest_day_cities.length) {
+    return cur.latest_day_cities.map((c) => c.city)
+  }
+  return []
+})
+
+const recentForCity = computed(() => {
+  const days = latestPred.value?.recent_days
+  if (!Array.isArray(days)) return []
+  return days.map((d) => ({
+    date: d.date,
+    row: Array.isArray(d.cities) ? d.cities.find((c) => c.city === selectedLatestCity.value) || null : null
+  }))
+})
+
+function signed(v) {
+  const n = Number(v)
+  if (!Number.isFinite(n)) return '—'
+  return (n >= 0 ? '+' : '') + n.toFixed(2)
+}
+
+function fmt4(v) {
+  if (v == null) return '—'
+  const n = Number(v)
+  return Number.isFinite(n) ? n.toFixed(4) : '—'
+}
+
+function modelShort(m) {
+  return modelAblation.value?.model_labels?.[m] || m
+}
+
+function verdictText(verdict) {
+  if (verdict === 'contributor') return '贡献'
+  if (verdict === 'drags') return '拖累'
+  return '不显著'
+}
+
+function riskText(level) {
+  if (!level) return '无等级'
+  return RISK_LEVEL[level]?.label || level
+}
+
 onMounted(async () => {
   try {
-    const [expList, ablationRes] = await Promise.allSettled([
+    const [expList, ablationRes, modelAblRes, latestRes] = await Promise.allSettled([
       apiFetch('/metrics/experiments'),
-      apiFetch('/metrics/ablation')
+      apiFetch('/metrics/ablation'),
+      apiFetch('/metrics/model-ablation'),
+      apiFetch('/metrics/latest-predictions')
     ])
     if (expList.status === 'fulfilled') {
       experiments.value = expList.value
@@ -283,13 +662,31 @@ onMounted(async () => {
       error.value = expList.reason?.message || '实验列表加载失败'
       loading.value = false
     }
-    if (ablationRes.status === 'fulfilled') {
+    if (ablationRes.status === 'fulfilled' && Array.isArray(ablationRes.value?.thresholds)) {
       ablation.value = ablationRes.value
-      if (ablation.value?.thresholds?.length) {
-        selectedAblationThreshold.value = ablation.value.thresholds[0].threshold_mm_24h
-      }
+      selectedAblationThreshold.value = ablation.value.thresholds[0].threshold_mm_24h
     } else {
-      ablationError.value = ablationRes.reason?.message || '消融数据加载失败'
+      ablationError.value = ablationRes.status === 'rejected'
+        ? (ablationRes.reason?.message || '消融数据加载失败')
+        : '消融数据加载失败'
+    }
+    if (modelAblRes.status === 'fulfilled' && Array.isArray(modelAblRes.value?.thresholds)) {
+      modelAblation.value = modelAblRes.value
+      selectedModelThreshold.value = modelAblation.value.thresholds[0].threshold_mm_24h
+    } else {
+      modelAblationError.value = modelAblRes.status === 'rejected'
+        ? (modelAblRes.reason?.message || '模式级消融数据加载失败')
+        : '模式级消融数据加载失败'
+    }
+    if (latestRes.status === 'fulfilled' && Array.isArray(latestRes.value?.thresholds)) {
+      latestPred.value = latestRes.value
+      selectedLatestThreshold.value = latestPred.value.thresholds[0].threshold_mm_24h
+      const cities = latestPred.value.thresholds[0]?.latest_day_cities
+      if (Array.isArray(cities) && cities.length) selectedLatestCity.value = cities[0].city
+    } else {
+      latestError.value = latestRes.status === 'rejected'
+        ? (latestRes.reason?.message || '最新预测数据加载失败')
+        : '最新预测数据加载失败'
     }
   } catch (e) {
     error.value = e.message

@@ -1,3 +1,7 @@
+<!--
+  Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.
+  版权所有，保留所有权利。仅限课程考核评阅，详见 LICENSE / Course evaluation only; see LICENSE.
+-->
 <template>
   <div class="page">
     <div class="page-head">
@@ -69,14 +73,129 @@
       </div>
     </div>
 
+    <div v-if="nanjingLive" class="card nanjing-live-banner" style="margin-bottom: 16px">
+      <div class="card-head" style="align-items: center; margin-bottom: 10px">
+        <div>
+          <h3 class="card-title">
+            南京实时未来预报
+            <span class="badge badge--warning badge--sm" style="margin-left: 6px">重点属地</span>
+            <span
+              class="badge badge--sm"
+              :class="nanjingLive.data_source === 'FALLBACK_SNAPSHOT' ? 'badge--warning' : 'badge--success'"
+              style="margin-left: 6px"
+            >
+              {{ nanjingLive.data_source === 'FALLBACK_SNAPSHOT' ? '离线快照' : 'Open-Meteo 实时' }}
+            </span>
+          </h3>
+          <span class="card-subtitle">
+            四模式实时融合（未来 5 天）· 更新于 {{ String(nanjingLive.fetched_at || '').replace('T', ' ').slice(0, 19) }}
+          </span>
+        </div>
+        <router-link class="btn btn-primary btn-sm" to="/live" style="margin-left: auto">
+          进入实时预报中心 →
+        </router-link>
+      </div>
+      <div class="stat-grid stat-grid--4" style="margin-bottom: 0">
+        <div class="summary-item">
+          <div class="summary-value num">{{ njTomorrowText }}</div>
+          <div class="summary-label">未来 24h 融合降水</div>
+        </div>
+        <div class="summary-item">
+          <div class="summary-value num">{{ njMaeText }}</div>
+          <div class="summary-label">近 2 日实况对比 MAE</div>
+        </div>
+        <div class="summary-item">
+          <div class="summary-value">{{ njTopHazardText }}</div>
+          <div class="summary-label">8 灾种最高风险</div>
+        </div>
+        <div class="summary-item">
+          <div class="summary-value num">{{ (nanjingLive.hazards_summary || []).length }} 类</div>
+          <div class="summary-label">实时监测灾种数</div>
+        </div>
+      </div>
+    </div>
+
     <div class="chart-grid">
       <ChartPanel
+        ref="mapChartRef"
         title="城市态势"
-        subtitle="九城预警分布 · 颜色为最高信号"
+        subtitle="十城（含南京）预警分布 · 支持滚轮/按钮缩放与拖拽平移"
         :option="mapOption"
         :height="416"
-        aria-label="中国地图，九城预警分布"
-      />
+        aria-label="中国地图，十城预警分布"
+        @georoam="onMapGeoRoam"
+      >
+        <template #overlay>
+          <div class="map-glass-pill">
+            <button
+              type="button"
+              class="map-pill-btn"
+              :class="{ 'is-active': mapFocusedNanjing }"
+              :aria-pressed="mapFocusedNanjing"
+              @click="focusNanjing"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M10 17.2s5.2-4.6 5.2-8.7a5.2 5.2 0 1 0-10.4 0c0 4.1 5.2 8.7 5.2 8.7Z"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linejoin="round"
+                />
+                <circle cx="10" cy="8.5" r="1.9" fill="currentColor" />
+              </svg>
+              <span>聚焦南京</span>
+            </button>
+            <span class="map-pill-divider" aria-hidden="true"></span>
+            <span class="map-zoom-readout mono" aria-live="polite">{{ mapZoomLabel }}</span>
+          </div>
+
+          <div class="map-glass-controls" role="group" aria-label="中国地图缩放控制">
+            <button
+              type="button"
+              class="map-ctrl-btn"
+              aria-label="放大中国地图"
+              title="放大"
+              :disabled="mapZoom >= MAP_MAX_ZOOM - 0.01"
+              @click="zoomInMap"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            </button>
+            <span class="map-ctrl-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="map-ctrl-btn"
+              aria-label="缩小中国地图"
+              title="缩小"
+              :disabled="mapZoom <= MAP_MIN_ZOOM + 0.01"
+              @click="zoomOutMap"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M4.5 10h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            </button>
+            <span class="map-ctrl-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="map-ctrl-btn"
+              aria-label="重置中国地图视角"
+              title="重置全国视角"
+              @click="resetMapView"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M4.5 10a5.5 5.5 0 1 0 1.6-3.9L4.5 7.7M4.5 4.2v3.5H8"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </template>
+      </ChartPanel>
       <div class="chart-stack">
         <ChartPanel
           title="指标对比"
@@ -190,6 +309,65 @@ import { CITY_COORDS } from '../data/cityCoords'
 import { baselineRadar, chinaMap, modelBar, statusBar } from '../charts/options'
 
 const RISK_RANK = { BLUE: 1, YELLOW: 2, ORANGE: 3, RED: 4 }
+const MAP_DEFAULT_ZOOM = 1.32
+const MAP_DEFAULT_CENTER = [104, 35]
+const MAP_MIN_ZOOM = 0.9
+const MAP_MAX_ZOOM = 6.0
+const NANJING_CENTER = [118.7969, 32.0603]
+const NANJING_ZOOM = 3.4
+
+const mapChartRef = ref(null)
+const mapZoom = ref(MAP_DEFAULT_ZOOM)
+const mapCenter = ref([...MAP_DEFAULT_CENTER])
+const mapFocusedNanjing = ref(false)
+const mapZoomLabel = computed(() => `${Number(mapZoom.value).toFixed(1)}×`)
+
+function clampMapZoom(val) {
+  return Math.min(MAP_MAX_ZOOM, Math.max(MAP_MIN_ZOOM, Number(val)))
+}
+
+function applyMapView(zoom, center) {
+  const clamped = Number(clampMapZoom(zoom).toFixed(2))
+  mapZoom.value = clamped
+  if (Array.isArray(center) && center.length === 2) {
+    mapCenter.value = [Number(center[0]), Number(center[1])]
+  }
+  mapChartRef.value?.setGeoView({ zoom: clamped, center: mapCenter.value })
+}
+
+function zoomInMap() {
+  applyMapView(mapZoom.value * 1.35)
+}
+
+function zoomOutMap() {
+  applyMapView(mapZoom.value / 1.35)
+}
+
+function resetMapView() {
+  mapFocusedNanjing.value = false
+  applyMapView(MAP_DEFAULT_ZOOM, MAP_DEFAULT_CENTER)
+}
+
+function focusNanjing() {
+  if (mapFocusedNanjing.value) {
+    resetMapView()
+    return
+  }
+  mapFocusedNanjing.value = true
+  applyMapView(NANJING_ZOOM, NANJING_CENTER)
+}
+
+function onMapGeoRoam({ zoom, center } = {}) {
+  if (typeof zoom === 'number' && Number.isFinite(zoom)) {
+    mapZoom.value = Number(clampMapZoom(zoom).toFixed(2))
+    if (mapZoom.value < 2.2) {
+      mapFocusedNanjing.value = false
+    }
+  }
+  if (Array.isArray(center) && center.length === 2) {
+    mapCenter.value = [Number(center[0]), Number(center[1])]
+  }
+}
 
 const cityCount = ref(0)
 const warningCount = ref(0)
@@ -204,6 +382,28 @@ const latestModels = ref([])
 const latestBaseline = ref(null)
 const latestProxy = ref(null)
 const latestTitle = ref('')
+const nanjingLive = ref(null)
+
+const njTomorrowText = computed(() => {
+  const d = nanjingLive.value?.future_days?.[0]
+  return d?.fused_mean_mm != null ? `${Number(d.fused_mean_mm).toFixed(2)} mm` : '—'
+})
+
+const njMaeText = computed(() => {
+  const mae = nanjingLive.value?.comparison_summary?.fusion_mae_mm
+  return mae != null ? `${Number(mae).toFixed(2)} mm` : '—'
+})
+
+const njTopHazardText = computed(() => {
+  const list = nanjingLive.value?.hazards_summary || []
+  let best = null
+  for (const h of list) {
+    if (!best || (RISK_RANK[h.risk_level] || 0) > (RISK_RANK[best.risk_level] || 0)) {
+      best = h
+    }
+  }
+  return best?.risk_level ? `${best.name} · ${best.threshold_label || best.risk_level}` : '平稳'
+})
 
 const cityDisplay = useCountUp(cityCount)
 const warningDisplay = useCountUp(warningCount)
@@ -339,5 +539,149 @@ onMounted(async () => {
       latestModels.value = []
     }
   }
+
+  try {
+    nanjingLive.value = await apiFetch('/forecast/live?city=NANJING&days=5')
+  } catch (e) {
+    nanjingLive.value = null
+  }
 })
 </script>
+
+<style scoped>
+.map-glass-pill,
+.map-glass-controls {
+  position: absolute;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  background: var(--bg-glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-outer-border);
+  box-shadow: var(--shadow-md), inset 0 1px 0 var(--glass-border);
+}
+
+.map-glass-pill {
+  left: 12px;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  padding: 2px;
+}
+
+.map-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.map-pill-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.map-pill-btn:hover {
+  background: var(--color-primary-soft);
+}
+
+.map-pill-btn.is-active {
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+}
+
+.map-pill-btn:focus-visible,
+.map-ctrl-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.map-pill-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--color-border);
+  margin: 0 2px;
+}
+
+.map-zoom-readout {
+  padding: 0 10px 0 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.map-glass-controls {
+  right: 12px;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.map-ctrl-btn {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out);
+}
+
+.map-ctrl-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.map-ctrl-btn:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+}
+
+.map-ctrl-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.map-ctrl-divider {
+  height: 1px;
+  background: var(--color-border);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .map-glass-pill,
+  .map-glass-controls {
+    background: var(--bg-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .map-glass-pill,
+  .map-glass-controls {
+    background: var(--bg-surface);
+    border-color: var(--color-border-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-pill-btn,
+  .map-ctrl-btn {
+    transition: none;
+  }
+}
+</style>

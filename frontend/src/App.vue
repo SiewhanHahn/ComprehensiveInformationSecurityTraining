@@ -1,3 +1,7 @@
+<!--
+  Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.
+  版权所有，保留所有权利。仅限课程考核评阅，详见 LICENSE / Course evaluation only; see LICENSE.
+-->
 <template>
   <div
     class="app-shell"
@@ -319,6 +323,7 @@ watch(
 const navGroups = computed(() => {
   const groups = [
     { label: '总览', path: '/' },
+    { label: '实时预报', path: '/live' },
     {
       label: '数据',
       path: '/monitor',
@@ -368,6 +373,7 @@ const currentBreadcrumb = computed(() => {
 
 const NAV_ICONS = {
   '/': ['M4 13h6v7H4z', 'M14 4h6v16h-6z', 'M4 4h6v5H4z'],
+  '/live': ['M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z'],
   '/monitor': ['M4 12h3.5l2.5-5.5 4 11 2.5-5.5H20'],
   '/replay': ['M3.5 12a8.5 8.5 0 1 0 2.5-6', 'M3.5 4.5v3.5H7', 'M12 7.5v4.5l3 1.8'],
   '/metrics': ['M4 19h16', 'M7 15v-4', 'M12 15V7', 'M17 15v-6'],

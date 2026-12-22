@@ -26,7 +26,8 @@ def test_public_id_is_unguessable_length():
 
 
 def test_nine_cities_and_four_models():
-    assert len(CITIES) == 9
+    assert len(CITIES) == 10
+    assert next(iter(CITIES)) == "NANJING"
     assert len(DEFAULT_MODELS) == 4
 
 
@@ -1110,6 +1111,79 @@ def test_ablation_service_reads_frozen_summary():
     assert by_id["fusion:mean"].test.f1 == 0.79
     assert by_id["fusion:mean"].delta_f1_vs_baseline == 4.38
     assert len(summary.negative_results) == 3
+
+
+def test_model_ablation_leave_one_out_and_pairs():
+    from backend.model_ablation import evaluate_model_ablation_from_arrays
+
+    days, x, label, site_tags = _synthetic_ablation_arrays()
+    models = ["ecmwf_ifs025", "gfs_global", "icon_global", "gem_global"]
+
+    r1 = evaluate_model_ablation_from_arrays(
+        days, x, label, site_tags, models=models, thresholds=(10.0,), n_boot=50, seed=42
+    )
+    r2 = evaluate_model_ablation_from_arrays(
+        days, x, label, site_tags, models=models, thresholds=(10.0,), n_boot=50, seed=42
+    )
+    assert r1 == r2
+
+    block = r1["thresholds"][0]
+    kinds = [s["kind"] for s in block["subsets"]]
+    assert kinds.count("pair") == 6
+    assert kinds.count("drop_one") == 4
+    assert kinds.count("full") == 1
+    assert len(block["leave_one_out"]) == 4
+    assert [row["size"] for row in block["val_selected"]["by_size"]] == [2, 3, 4]
+
+    full_f1 = block["full"]["test"]["f1"]
+    for row in block["leave_one_out"]:
+        assert row["subset_models"] == [m for m in models if m != row["model"]]
+        expected_contrib = round((full_f1 - row["test_f1"]) * 100.0, 2)
+        assert abs(row["contribution_points"] - expected_contrib) <= 0.02
+        assert row["verdict"] in {"contributor", "drags", "neutral"}
+
+    for site in block["per_site"]:
+        assert set(site["single_f1"]) == set(models)
+        assert set(site["loo_contribution"]) == set(models)
+        assert site["best_single_model"] in models
+        assert site["most_harmful_model"] in models
+
+
+def test_model_ablation_service_reads_frozen_summary():
+    from backend.app.services.metrics import get_model_ablation_summary
+
+    summary = get_model_ablation_summary()
+    assert summary is not None
+    assert [t["threshold_mm_24h"] for t in summary.thresholds] == [10.0, 25.0, 50.0]
+    b10 = summary.thresholds[0]
+    assert b10["test_n"] == 2403
+    assert b10["test_positives"] == 406
+    # 同一份 8,649 站日补采快照：与 2026-09 冻结主表（0.7900）的差异显式记录在 frozen_reference
+    assert b10["full"]["test"]["f1"] == 0.7924
+    assert b10["frozen_reference"]["fusion_mean_test_f1"] == 0.79
+    assert b10["frozen_reference"]["f1_drift_points"] == 0.24
+    assert "2026-12 补采快照" in summary.data_provenance_note
+    assert len(b10["leave_one_out"]) == 4
+    assert len([s for s in b10["subsets"] if s["kind"] == "pair"]) == 6
+    assert len([s for s in b10["subsets"] if s["kind"] == "drop_one"]) == 4
+    assert len(b10["per_site"]) == 9
+    assert len(b10["per_season"]) == 4
+
+
+def test_latest_predictions_service_reads_frozen_snapshot():
+    from backend.app.services.metrics import get_latest_predictions
+
+    latest = get_latest_predictions()
+    assert latest is not None
+    assert latest.latest_day is not None
+    assert latest.latest_label_day is not None
+    assert latest.latest_label_day <= latest.latest_day
+    assert [t["threshold_mm_24h"] for t in latest.thresholds] == [10.0, 25.0, 50.0]
+    assert len(latest.thresholds[0]["latest_day_cities"]) == 9
+    assert len(latest.recent_days) >= 1
+    for blk in latest.thresholds:
+        ids = {m["id"] for m in blk["methods"]}
+        assert {"baseline:ecmwf", "fusion:mean", "fusion:skill_weighted", "fusion:logistic_stacking"} <= ids
 
 
 def test_hazard_registry_matches_teacher_mandate():

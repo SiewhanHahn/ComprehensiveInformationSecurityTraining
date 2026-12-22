@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -721,7 +721,7 @@ test('api.js ERROR_ZH maps LOGIN_RATE_LIMITED, METHOD_NOT_ALLOWED, and HTTP_ERRO
   const { registerHooks } = await import('node:module')
   registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (specifier.startsWith('./') && !specifier.endsWith('.js') && context.parentURL?.includes('/frontend/src/')) {
+      if ((specifier.startsWith('./') || specifier.startsWith('../')) && !specifier.endsWith('.js') && context.parentURL?.includes('/frontend/src/')) {
         return nextResolve(`${specifier}.js`, context)
       }
       return nextResolve(specifier, context)
@@ -919,6 +919,8 @@ test('charts/theme.js produces distinct Light and Dark Apple HIG palettes', asyn
 test('Metrics.vue renders multi-algorithm ablation comparison, negative results, and threshold switching', async () => {
   const render = compileVueTemplate('src/views/Metrics.vue')
   const ablationData = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/results/ablation_summary.json'), 'utf8'))
+  const modelAblationData = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/results/model_ablation_summary.json'), 'utf8'))
+  const latestData = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/results/latest_predictions.json'), 'utf8'))
   const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Metrics.vue', {
     '../api': {
       apiFetch: async (url) => {
@@ -940,14 +942,19 @@ test('Metrics.vue renders multi-algorithm ablation comparison, negative results,
           }
         }
         if (url === '/metrics/ablation') return ablationData
+        if (url === '/metrics/model-ablation') return modelAblationData
+        if (url === '/metrics/latest-predictions') return latestData
         return {}
       },
     },
-    '../charts/options': { baselineRadar: () => ({}) },
+    '../charts/options': { baselineRadar: () => ({}), leaveOneOutBar: () => ({}) },
   })
   try {
     await Promise.all(mountedHooks.map((fn) => fn()))
     assert.equal(exposed.currentAblation.value.methods.length, 9)
+    assert.equal(exposed.currentModelAblation.value.leave_one_out.length, 4)
+    assert.equal(exposed.pairSubsets.value.length, 6)
+    assert.ok(exposed.currentLatest.value.methods.length >= 3)
 
     const stub = { template: '<div><slot /></div>' }
     const app = vueRuntime.createSSRApp({ setup: () => ({ ...exposed }), render })
@@ -958,6 +965,10 @@ test('Metrics.vue renders multi-algorithm ablation comparison, negative results,
     assert.match(html10, /Logistic Stacking/)
     assert.match(html10, /0\.7900/)
     assert.match(html10, /负结果 3/)
+    assert.match(html10, /模式级消融/)
+    assert.match(html10, /留一法/)
+    assert.match(html10, /最新数据预测/)
+    assert.match(html10, /最新预报日/)
 
     exposed.selectedAblationThreshold.value = 25
     await vueRuntime.nextTick()
@@ -986,8 +997,11 @@ test('ui/labels.js aligns 8 teacher-mandated hazards, RED level, and new audit l
   assert.equal(AUDIT_ACTION.HAZARD_TRIAL?.label, '重点灾种试算')
   assert.equal(AUDIT_ACTION.HAZARD_ASSESSMENT_CREATE?.label, '保存灾种研判')
   assert.equal(AUDIT_ACTION.HAZARD_PREDICT?.label, '基本灾种预测')
+  assert.equal(AUDIT_ACTION.LIVE_FORECAST_RUN?.label, '执行实时预测')
+  assert.equal(AUDIT_ACTION.LIVE_FORECAST_VERIFY?.label, '实况动态回验')
   assert.equal(RESOURCE_TYPE.hazard?.label, '灾种')
   assert.equal(RESOURCE_TYPE.hazard_assessment?.label, '灾种研判')
+  assert.equal(RESOURCE_TYPE.prediction_run?.label, '预测批次')
 })
 
 test('Hazards.vue renders 4 key + 4 basic workbench without legacy framework copy and enforces VIEWER readonly', async () => {
@@ -1039,7 +1053,7 @@ test('Hazards.vue renders 4 key + 4 basic workbench without legacy framework cop
     hasAnyRole: (...roles) => roles.some((r) => authObj.user.roles.includes(r)),
   })
   const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Hazards.vue', {
-    'vue-router': { useRouter: () => ({ push: () => {} }) },
+    'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({ push: () => {} }) },
     '../auth': { auth: authObj },
     '../api': {
       apiFetch: async (url) => {
@@ -1251,6 +1265,317 @@ test('WarningDetail.vue renders non-rainstorm assessment provenance and dynamic 
     assert.match(html, /Open-Meteo ERA5 Archive/)
     assert.match(html, /gust_max_ms=42\.5/)
     assert.doesNotMatch(html, /四模式降水/)
+  } finally {
+    scope.stop()
+  }
+})
+
+test('cityCoords pins NANJING first, router exposes /live, and LiveForecast.vue renders Nanjing & 8 hazards', async () => {
+  const { CITY_COORDS } = await import(pathToFileURL(path.join(FRONTEND, 'src/data/cityCoords.js')).href)
+  assert.equal(Object.keys(CITY_COORDS)[0], 'NANJING')
+  assert.deepEqual(CITY_COORDS.NANJING, [118.7969, 32.0603])
+  assert.equal(Object.keys(CITY_COORDS).length, 10)
+
+  const routerSrc = fs.readFileSync(path.join(FRONTEND, 'src/router.js'), 'utf8')
+  assert.match(routerSrc, /path:\s*'\/live'/)
+
+  const render = compileVueTemplate('src/views/LiveForecast.vue')
+  const authObj = vueRuntime.reactive({
+    user: { username: 'analyst_demo', roles: ['ANALYST'] },
+    hasRole: (r) => authObj.user.roles.includes(r),
+    hasAnyRole: (...roles) => roles.some((r) => authObj.user.roles.includes(r)),
+  })
+  const sampleLive = {
+    city_code: 'NANJING',
+    city_name: '南京',
+    lat: 32.0603,
+    lon: 118.7969,
+    is_featured: true,
+    data_source: 'OPEN_METEO_LIVE',
+    cache_hit: false,
+    fetched_at: '2026-12-22T22:00:00+08:00',
+    fallback_reason: null,
+    comparison_summary: { n_days: 2, fusion_mae_mm: 0.4, baseline_mae_mm: 1.2, hit_rate_10mm: 1.0 },
+    past_comparison: [
+      { date: '2026-12-20', fused_mean_mm: 1.0, fused_skill_mm: 1.0, observed_mm: 0.6, abs_error_mm: 0.4, hit_10mm: true },
+    ],
+    future_days: [
+      {
+        date: '2026-12-22',
+        models: { ecmwf_ifs025: 12.0, gfs_global: 10.0, icon_global: 14.0, gem_global: 8.0 },
+        fused_mean_mm: 11.0,
+        fused_skill_mm: 11.1,
+        risk_level: 'BLUE',
+      },
+    ],
+    hazards_summary: [
+      { code: 'RAINSTORM', name: '暴雨', tier: 'KEY', indicator: '24 小时累计降水', unit: 'mm', peak_value: 11.0, peak_date: '2026-12-22', risk_level: 'BLUE', threshold_code: 'MODERATE', threshold_label: '中雨', can_create_warning: true },
+      { code: 'TYPHOON', name: '台风', tier: 'KEY', indicator: '10 米最大风速', unit: 'm/s', peak_value: 6.2, peak_date: '2026-12-22', risk_level: null, threshold_code: null, threshold_label: null, can_create_warning: false },
+      { code: 'SNOWSTORM', name: '雪灾', tier: 'KEY', indicator: '24 小时累计降雪量', unit: 'cm', peak_value: 0, peak_date: '2026-12-22', risk_level: null, threshold_code: null, threshold_label: null, can_create_warning: false },
+      { code: 'THUNDERSTORM', name: '雷电', tier: 'KEY', indicator: 'CAPE', unit: 'J/kg', peak_value: 120, peak_date: '2026-12-22', risk_level: null, threshold_code: null, threshold_label: null, can_create_warning: false },
+      { code: 'DROUGHT', name: '干旱', tier: 'BASIC', indicator: '连续无有效降水日数', unit: '天', peak_value: 2, peak_date: '2026-12-22', risk_level: null, threshold_code: null, threshold_label: null, can_create_warning: false },
+      { code: 'HEATWAVE', name: '高温', tier: 'BASIC', indicator: '日最高气温', unit: '°C', peak_value: 10, peak_date: '2026-12-22', risk_level: null, threshold_code: null, threshold_label: null, can_create_warning: false },
+      { code: 'COLD_WAVE', name: '低温', tier: 'BASIC', indicator: '48 小时降温幅度', unit: '°C', peak_value: 3, peak_date: '2026-12-22', risk_level: null, threshold_code: null, threshold_label: null, can_create_warning: false },
+      { code: 'HAIL_WIND', name: '风雹', tier: 'BASIC', indicator: '短时最大阵风', unit: 'm/s', peak_value: 8.5, peak_date: '2026-12-22', risk_level: null, threshold_code: null, threshold_label: null, can_create_warning: false },
+    ],
+  }
+  const sampleRun = {
+    public_id: 'PR-ABCDEF123456',
+    city_code: 'GEO_2037013',
+    city_name: '哈尔滨',
+    lat: 45.8038,
+    lon: 126.5349,
+    forecast_days: 3,
+    fusion_strategy: 'skill_weighted',
+    weights: { ecmwf_ifs025: 0.263, gfs_global: 0.2347, icon_global: 0.259, gem_global: 0.2433 },
+    data_source: 'OPEN_METEO_LIVE',
+    status: 'PREDICTED',
+    fetch_latency_ms: 215,
+    payload_sha256: 'c'.repeat(64),
+    provenance: {
+      endpoint: 'https://api.open-meteo.com/v1/forecast',
+      request_url: 'https://api.open-meteo.com/v1/forecast?latitude=45.8038&longitude=126.5349',
+      fetch_latency_ms: 215,
+      payload_sha256: 'c'.repeat(64),
+      hourly_points: 120,
+    },
+    verification: null,
+    created_at: '2026-12-22T14:00:00',
+    result: {
+      ...sampleLive,
+      city_code: 'GEO_2037013',
+      city_name: '哈尔滨',
+      lat: 45.8038,
+      lon: 126.5349,
+      fusion_strategy: 'skill_weighted',
+      provenance: { fetch_latency_ms: 215, payload_sha256: 'c'.repeat(64), hourly_points: 120 },
+    },
+  }
+  const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/LiveForecast.vue', {
+    'vue-router': { useRouter: () => ({ push: () => {} }) },
+    '../auth': { auth: authObj },
+    '../ui/labels': { formatDateTime: (v) => v || '' },
+    '../api': {
+      apiFetch: async (url, options = {}) => {
+        if (url === '/cities') return [{ code: 'NANJING', name: '南京' }]
+        if (url.startsWith('/forecast/geocode')) {
+          return {
+            items: [{ city_code: 'GEO_2037013', city_name: '哈尔滨', admin1: '黑龙江省', country: '中国', lat: 45.8038, lon: 126.5349, source: 'OPEN_METEO_GEOCODING' }],
+          }
+        }
+        if (url === '/forecast/live/run' && options.method === 'POST') return sampleRun
+        if (url === `/forecast/runs/${sampleRun.public_id}/verify` && options.method === 'POST') {
+          return {
+            ...sampleRun,
+            status: 'VERIFIED',
+            verification: {
+              n_days: 2,
+              fusion_mae_mm: 0.35,
+              baseline_mae_mm: 1.1,
+              hit_rate_10mm: 1.0,
+              verify_source: 'OPEN_METEO_LIVE',
+              verify_latency_ms: 98,
+              verify_sha256: 'd'.repeat(64),
+              verified_at: '2026-12-22T22:30:00+08:00',
+              days: [{ date: '2026-12-21', predicted_mm: 1.0, ecmwf_mm: 1.8, observed_mm: 0.65, abs_error_mm: 0.35, hit_10mm: true }],
+            },
+          }
+        }
+        if (url.startsWith('/forecast/runs')) {
+          return { items: [{ ...sampleRun, result: undefined }] }
+        }
+        if (url.startsWith('/forecast/live/overview')) {
+          return {
+            cities: [{ city_code: 'NANJING', city_name: '南京', is_featured: true, next_24h_date: '2026-12-22', fused_mean_mm: 11.0, fused_skill_mm: 11.1, past_mae_mm: 0.4, highest_risk_level: 'BLUE', highest_hazard_name: '暴雨' }],
+          }
+        }
+        if (url.startsWith('/forecast/live')) return sampleLive
+        return {}
+      },
+    },
+    '../charts/options': { buildLivePrecipOption: () => ({}), buildLiveHazardOption: () => ({}) },
+  })
+  try {
+    await Promise.all(mountedHooks.map((fn) => fn()))
+    const stub = { template: '<div><slot /></div>' }
+    const app = vueRuntime.createSSRApp({ setup: () => ({ ...exposed }), render })
+    app.component('ChartPanel', stub)
+    app.component('ClosedLoopStepper', stub)
+    app.component('EmptyState', stub)
+    app.component('StatusBadge', stub)
+    app.component('TableSkeleton', stub)
+    const html = await renderToString(app)
+    assert.match(html, /实时预报中心/)
+    assert.match(html, /动态实时预测控制台/)
+    assert.match(html, /检索任意城市/)
+    assert.match(html, /立即执行实时预测/)
+    assert.match(html, /融合策略/)
+    assert.match(html, /实时预测闭环台账/)
+    assert.match(html, /PR-ABCDEF123456/)
+    assert.match(html, /重点属地/)
+    assert.match(html, /一键生成研判并创建预警/)
+    assert.match(html, /全 8 灾种未来 1 天实时风险研判/)
+    assert.match(html, /2024 技能权重仅作用于暴雨降水/)
+    assert.match(html, /方法：四模式等权融合/)
+    assert.match(html, /方法：四模式包络最大值（防灾保守）/)
+    assert.match(html, /方法：四模式等权均值/)
+    assert.match(html, /方法：四模式最低温均值 · 48h 降幅/)
+    assert.match(html, /方法：融合降水 &lt;1mm 连续干日/)
+    assert.match(html, /十城未来 24h 实时态势总表/)
+    assert.match(html, /台风·风雹/)
+    assert.match(html, /雷电·CAPE/)
+
+    let scrolledOpts = null
+    exposed.metricSectionRef.value = {
+      scrollIntoView(opts) {
+        scrolledOpts = opts
+      },
+    }
+    exposed.focusHazardCurve('TYPHOON')
+    assert.equal(exposed.activeMetricTab.value, 'wind')
+    assert.deepEqual(scrolledOpts, { behavior: 'smooth', block: 'start' })
+
+    exposed.geocodeQuery.value = '哈尔滨'
+    await exposed.searchGeocode()
+    assert.equal(exposed.geocodeResults.value.length, 1)
+    exposed.applyGeocodeCandidate(exposed.geocodeResults.value[0])
+    await exposed.runDynamicPrediction()
+    assert.equal(exposed.activeRun.value?.public_id, 'PR-ABCDEF123456')
+    await exposed.verifyRun('PR-ABCDEF123456')
+    assert.equal(exposed.activeRun.value?.status, 'VERIFIED')
+    const verifiedHtml = await renderToString(app)
+    assert.match(verifiedHtml, /215 ms/)
+    assert.match(verifiedHtml, /已实况回验/)
+    assert.match(verifiedHtml, /0\.35 mm/)
+
+    exposed.drillMode.value = true
+    await vueRuntime.nextTick()
+    const drillHtml = await renderToString(app)
+    assert.match(drillHtml, /教学闭环演练：已开启/)
+    assert.match(drillHtml, /一键生成演练预警/)
+
+    // Manual coordinate/name edit clears stale cityCode
+    exposed.form.cityCode = 'NANJING'
+    exposed.onManualLocationInput()
+    assert.equal(exposed.form.cityCode, '')
+
+    // Refreshing a non-builtin geocoded city re-runs POST /forecast/live/run instead of 400 GET
+    exposed.selectedCity.value = 'GEO_2037013'
+    exposed.form.cityCode = 'GEO_2037013'
+    exposed.form.cityName = '哈尔滨'
+    exposed.form.lat = 45.8038
+    exposed.form.lon = 126.5349
+    exposed.activeRun.value = null
+    await exposed.refreshAll()
+    assert.equal(exposed.activeRun.value?.public_id, 'PR-ABCDEF123456')
+  } finally {
+    scope.stop()
+  }
+})
+
+test('Replay.vue guards NANJING selection with guidance link instead of 404 request', async () => {
+  const render = compileVueTemplate('src/views/Replay.vue')
+  let replayCalls = 0
+  const authObj = vueRuntime.reactive({
+    user: { username: 'analyst_demo', roles: ['ANALYST'] },
+    hasRole: (r) => authObj.user.roles.includes(r),
+    hasAnyRole: (...roles) => roles.some((r) => authObj.user.roles.includes(r)),
+  })
+  const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Replay.vue', {
+    '../auth': { auth: authObj },
+    '../api': {
+      apiFetch: async (url) => {
+        if (url === '/cities') return [{ code: 'NANJING', name: '南京' }, { code: 'CHANGSHA', name: '长沙' }]
+        if (url.startsWith('/replay')) replayCalls += 1
+        return {}
+      },
+    },
+    '../charts/options': { modelBar: () => ({}), modelRadar: () => ({}) },
+  })
+  try {
+    await Promise.all(mountedHooks.map((fn) => fn()))
+    exposed.city.value = 'NANJING'
+    await exposed.load()
+    assert.equal(replayCalls, 0)
+    assert.equal(exposed.error.value, '')
+    const stub = { template: '<div><slot /></div>' }
+    const app = vueRuntime.createSSRApp({ setup: () => ({ ...exposed }), render })
+    app.component('StatusBadge', stub)
+    app.component('ClosedLoopStepper', stub)
+    app.component('ChartPanel', stub)
+    app.component('ReplayTrial', stub)
+    const html = await renderToString(app)
+    assert.match(html, /前往南京实时预报中心/)
+  } finally {
+    scope.stop()
+  }
+})
+
+test('chinaMap enables roam/scaleLimit and Dashboard.vue renders Liquid Glass zoom controls', async () => {
+  const { chinaMap } = await import(pathToFileURL(path.join(FRONTEND, 'src/charts/options.js')).href)
+  const opt = chinaMap([{ name: '南京', lon: 118.7969, lat: 32.0603, count: 1, risk: 'BLUE' }])
+  assert.equal(opt.geo.roam, true)
+  assert.deepEqual(opt.geo.scaleLimit, { min: 0.9, max: 6 })
+  assert.equal(opt.geo.zoom, 1.32)
+
+  const render = compileVueTemplate('src/views/Dashboard.vue')
+  const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Dashboard.vue', {
+    '../api': {
+      apiFetch: async (url) => {
+        if (url === '/cities') return [{ code: 'NANJING', name: '南京' }]
+        if (url === '/metrics/experiments') return []
+        if (url === '/metrics/experiments/10mm') {
+          return {
+            baseline: { f1: 0.74, fpr: 0.06, auc: 0.95 },
+            fusion: { f1: 0.79, fpr: 0.05, auc: 0.97 },
+            delta_f1: 4.38,
+            bootstrap_interval: [1.5, 7.2],
+            p_improve: 0.998,
+          }
+        }
+        if (url === '/warnings') return []
+        if (url.startsWith('/forecast/live')) return { future_days: [], comparison_summary: {}, hazards_summary: [] }
+        return {}
+      },
+    },
+    '../ui/useCountUp': { useCountUp: (v) => v },
+    '../data/cityCoords': { CITY_COORDS: { NANJING: [118.7969, 32.0603] } },
+    '../charts/options': {
+      baselineRadar: () => ({}),
+      chinaMap,
+      modelBar: () => ({}),
+      statusBar: () => ({}),
+    },
+  })
+  try {
+    await Promise.all(mountedHooks.map((fn) => fn()))
+    const stub = { template: '<div><slot /><slot name="overlay" /></div>' }
+    const app = vueRuntime.createSSRApp({ setup: () => ({ ...exposed }), render })
+    app.component('StatusBadge', stub)
+    app.component('EmptyState', stub)
+    app.component('TableSkeleton', stub)
+    app.component('ChartPanel', stub)
+    app.component('RouterLink', { template: '<a><slot /></a>' })
+    const html = await renderToString(app)
+    assert.match(html, /放大中国地图/)
+    assert.match(html, /缩小中国地图/)
+    assert.match(html, /重置中国地图视角/)
+    assert.match(html, /聚焦南京/)
+    assert.match(html, /1\.3×/)
+
+    exposed.focusNanjing()
+    assert.equal(exposed.mapFocusedNanjing.value, true)
+    assert.equal(exposed.mapZoom.value, 3.4)
+    exposed.zoomInMap()
+    exposed.zoomInMap()
+    exposed.zoomInMap()
+    assert.equal(exposed.mapZoom.value, 6)
+    exposed.resetMapView()
+    assert.equal(exposed.mapFocusedNanjing.value, false)
+    assert.equal(exposed.mapZoom.value, 1.32)
+    exposed.zoomOutMap()
+    exposed.zoomOutMap()
+    assert.equal(exposed.mapZoom.value, 0.9)
   } finally {
     scope.stop()
   }

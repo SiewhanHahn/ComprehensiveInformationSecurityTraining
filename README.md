@@ -1,5 +1,8 @@
 # 气象灾害预测与预警系统
 
+> **Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.**  
+> 版权所有，保留所有权利。本项目原创代码仅授权用于「信息安全综合实训」课程作业提交、答辩演示与成绩评阅；未经全体作者书面许可，禁止用于其他科研、教学或商业用途。详见 [LICENSE](LICENSE) / Restricted to course evaluation only; see [LICENSE](LICENSE) for full terms.
+
 基于多源数据融合的气象灾害预测与预警教学演示系统（B/S 架构）。以**暴雨（强降水）**完成九城四模式融合与 15 子集消融实验验证，台风/雪灾/雷电等 **4 类重点灾种**均已实现历史个例研判、外部 JSON 试算与完整预警发布闭环；干旱/高温/低温/风雹 **4 类基本预测灾种**提供典型情景预设与在线参数分级预测。
 
 - 后端：FastAPI + SQLAlchemy + PyMySQL + Redis（服务端 Session）+ MySQL 8.4（迁移 `0007`，20 张表）
@@ -70,3 +73,8 @@ docker compose down
 - `docs/` 需求、架构、数据库、接口、测试、演示文档与图表截图（`docs/figures/`）
 
 详细说明见 `docs/user-guide-v1.md` 与 `docs/architecture-v1.md`。
+
+## 版权与使用声明 / Copyright & License
+
+- **原创代码与文档**：`Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.` 仅限「信息安全综合实训」课程作业提交、答辩演示与成绩评阅，未经全体著作权人书面许可禁止任何形式的再分发、修改、公开部署或其他科研、教学及商业用途。完整中英文条款见 [LICENSE](LICENSE)。
+- **第三方依赖与数据**：后端与前端开源依赖（Python / Vue / ECharts 等）仍遵循其各自原始许可协议（MIT / BSD / Apache-2.0 等）；实时预报数据来自 Open-Meteo（CC BY 4.0，免费层限非商业用途），再分析代理标签来自 Copernicus / ECMWF ERA5，地图边界资产 [frontend/src/assets/china.json](frontend/src/assets/china.json) 归属其原始数据来源并遵循对应协议。

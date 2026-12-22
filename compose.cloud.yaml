@@ -1,0 +1,7 @@
+# Public cloud override: expose Nginx frontend on port 80 while keeping
+# api/scheduler/mysql/redis unpublished on the default Docker bridge (so api
+# can reach api.open-meteo.com).
+services:
+  frontend:
+    ports: !override
+      - "0.0.0.0:80:80"

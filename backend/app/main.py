@@ -1,3 +1,6 @@
+# Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.
+# 版权所有，保留所有权利。仅限课程考核评阅，详见 LICENSE / Course evaluation only; see LICENSE.
+
 import logging
 import re
 import secrets
@@ -13,7 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .config import get_settings
 from .db import check_database, get_redis
 from .errors import code_for, error_response
-from .routers import audit, auth, hazards, metrics, monitor, notifications, replay, tasks, users, warnings
+from .routers import audit, auth, forecast, hazards, metrics, monitor, notifications, replay, tasks, users, warnings
 from .session import delete_session, read_session, session_expired
 
 settings = get_settings()
@@ -44,6 +47,7 @@ app.include_router(monitor.router, prefix="/api/v1", tags=["monitor"])
 app.include_router(users.router, prefix="/api/v1", tags=["users"])
 app.include_router(notifications.router, prefix="/api/v1", tags=["notifications"])
 app.include_router(tasks.router, prefix="/api/v1", tags=["tasks"])
+app.include_router(forecast.router, prefix="/api/v1", tags=["forecast"])
 
 
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,36}$")

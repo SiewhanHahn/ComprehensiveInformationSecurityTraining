@@ -1,21 +1,40 @@
-MIT License
+Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.
+版权所有 (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou)，保留所有权利。
 
-Copyright (c) 2026 Shawn Hahn
+================================================================================
+许可与使用声明
+================================================================================
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. 著作权归属
+本仓库中的原创源代码、脚本、配置模板及作者编写的文档，其著作权由上述著作权人共同享有。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. 有限授权范围
+本作品仅授权用于「信息安全综合实训」课程的作业提交、答辩演示与成绩评阅。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. 权利保留
+除上述第 2 条明确授权的范围外，未经全体著作权人书面许可，任何个人或机构不得对本项目的全部或部分源代码、文档或衍生内容进行复制、修改、合并、发布、再分发、再许可、公开部署，或将其用于其他科研项目、学术论文、教学案例二次开发及任何商业用途。
+
+4. 第三方组件与数据
+本声明不适用于本项目所引用的开源第三方依赖库（遵循 MIT / BSD / Apache-2.0 等各自许可协议）、外部气象接口与再分析数据（如 Open-Meteo、Copernicus ERA5）及第三方地图边界资产（如 frontend/src/assets/china.json）。上述第三方内容归其原权利人所有，并受各自原始许可协议与署名要求约束。
+
+5. 免责声明
+本系统仅用于课程教学与方法演示，不代表国家气象台或任何官方机构的预报或预警发布。本作品按「现状（AS IS）」提供，作者不作任何明示或暗示的担保，亦不对使用本作品所产生的任何直接或间接后果承担责任。
+
+================================================================================
+License and Usage Notice
+================================================================================
+
+1. Ownership
+The original source code, scripts, configuration templates, and author-written documentation in this repository are jointly owned by the copyright holders named above.
+
+2. Limited Grant
+Permission is granted solely for assignment submission, defense demonstration, and grading evaluation of the "Comprehensive Information Security Training" course.
+
+3. Reservation of Rights
+Except as expressly permitted in Section 2 above, no person or entity may copy, modify, merge, publish, redistribute, sublicense, publicly deploy, or reuse all or any part of the source code, documentation, or derivative works of this project for other research projects, academic publications, secondary teaching-case development, or any commercial purpose without the prior written permission of all copyright holders.
+
+4. Third-Party Components and Data
+This notice does not apply to third-party open-source dependencies (under their respective MIT, BSD, Apache-2.0, or other licenses), external meteorological APIs and reanalysis datasets (such as Open-Meteo and Copernicus ERA5), or third-party map boundary assets (such as frontend/src/assets/china.json). Those materials remain the property of their respective owners and are governed by their original licenses and attribution terms.
+
+5. Disclaimer
+This system is provided strictly for course instruction and methodological demonstration and does not constitute an official weather forecast or warning service. This work is provided "AS IS", without warranty of any kind, express or implied, and the authors accept no liability for any direct or indirect consequences arising from its use.

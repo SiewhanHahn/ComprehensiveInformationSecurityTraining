@@ -4,13 +4,16 @@
       <span class="chart-panel-title">{{ title }}</span>
       <span v-if="subtitle" class="chart-panel-sub">{{ subtitle }}</span>
     </div>
-    <div
-      ref="host"
-      class="chart-body"
-      role="img"
-      :aria-label="ariaLabel || title || '数据图表'"
-      :style="{ height: option && !failed ? height + 'px' : '0px' }"
-    ></div>
+    <div class="chart-stage">
+      <div
+        ref="host"
+        class="chart-body"
+        role="img"
+        :aria-label="ariaLabel || title || '数据图表'"
+        :style="{ height: option && !failed ? height + 'px' : '0px' }"
+      ></div>
+      <slot v-if="option && !failed" name="overlay" />
+    </div>
     <div v-if="!option || failed" class="chart-empty">
       {{ failed ? '图表加载失败，请刷新重试' : emptyText || '暂无可展示的数据' }}
     </div>
@@ -30,6 +33,8 @@ const props = defineProps({
   ariaLabel: { type: String, default: '' },
   sweep: { type: Boolean, default: false }
 })
+
+const emit = defineEmits(['georoam'])
 
 const host = ref(null)
 const ready = ref(false)
@@ -52,6 +57,12 @@ async function ensureChart() {
   if (disposed) return null
   echartsLib = echarts
   chart = echarts.init(host.value, null, { renderer: 'canvas' })
+  chart.on('georoam', () => {
+    const geo = chart?.getOption()?.geo?.[0]
+    if (geo) {
+      emit('georoam', { zoom: geo.zoom, center: geo.center })
+    }
+  })
   ready.value = true
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => chart && chart.resize())
@@ -59,6 +70,16 @@ async function ensureChart() {
   }
   return chart
 }
+
+function setGeoView({ zoom, center } = {}) {
+  if (!chart) return
+  const geoPatch = {}
+  if (zoom != null) geoPatch.zoom = zoom
+  if (Array.isArray(center) && center.length === 2) geoPatch.center = center
+  chart.setOption({ geo: [geoPatch] })
+}
+
+defineExpose({ setGeoView, getChart: () => chart })
 
 async function render() {
   if (!props.option) return
@@ -94,3 +115,9 @@ onBeforeUnmount(() => {
   }
 })
 </script>
+
+<style scoped>
+.chart-stage {
+  position: relative;
+}
+</style>

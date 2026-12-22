@@ -1,3 +1,6 @@
+# Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.
+# 版权所有，保留所有权利。仅限课程考核评阅，详见 LICENSE / Course evaluation only; see LICENSE.
+
 """重点灾种离线案例加载、只读外部 JSON 试算校验与研判评估入库。"""
 
 from __future__ import annotations

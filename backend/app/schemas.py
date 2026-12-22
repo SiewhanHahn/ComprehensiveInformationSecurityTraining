@@ -248,6 +248,36 @@ class AblationSummaryOut(BaseModel):
     negative_results: list[NegativeResultItem]
 
 
+class ModelAblationOut(BaseModel):
+    """模式级消融（4→3 留一法、4→2 两两组合、主导/拖后腿归因）。"""
+
+    period: dict[str, str]
+    split: dict[str, list[str]]
+    sites: list[str]
+    models: list[str]
+    model_labels: dict[str, str]
+    cohort_note: str
+    label_note: str
+    contribution_note: str
+    data_provenance_note: str = ""
+    thresholds: list[dict[str, Any]]
+
+
+class LatestPredictionsOut(BaseModel):
+    """训练好的模型对最新观察窗（2026-10 起）的冻结预测快照。"""
+
+    window: dict[str, Any]
+    latest_day: str | None
+    latest_label_day: str | None
+    n_labelled_city_days: int
+    n_total_city_days: int
+    models: list[str]
+    model_labels: dict[str, str]
+    thresholds: list[dict[str, Any]]
+    recent_days: list[dict[str, Any]]
+    notes: list[str]
+
+
 # ---- multi-hazard assessments ----
 class HazardAssessmentCreate(BaseModel):
     case_id: str | None = Field(default=None, max_length=64)
@@ -522,3 +552,14 @@ class TaskCompleteRequest(BaseModel):
     @classmethod
     def _strip_note(cls, value: str) -> str:
         return value.strip()
+
+
+# ---- live forecast runs ----
+class LiveForecastRunCreate(BaseModel):
+    city_code: str | None = Field(default=None, max_length=32)
+    city_name: str | None = Field(default=None, max_length=64)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    days: int = Field(default=5, ge=1, le=7)
+    fusion_strategy: Literal["equal_mean", "skill_weighted", "custom_weights"] = "equal_mean"
+    weights: dict[str, float] | None = None

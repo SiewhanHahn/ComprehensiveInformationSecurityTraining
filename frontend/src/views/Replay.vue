@@ -16,7 +16,9 @@
           <div class="field" style="flex: 1; min-width: 160px">
             <label class="field-label" for="r-city">城市</label>
             <select id="r-city" v-model="city">
-              <option v-for="c in cities" :key="c.code" :value="c.code">{{ c.name }}</option>
+              <option v-for="c in cities" :key="c.code" :value="c.code">
+                {{ c.code === 'NANJING' ? `${c.name}（实时预报重点城）` : c.name }}
+              </option>
             </select>
           </div>
           <div class="field" style="flex: 1; min-width: 160px">
@@ -39,6 +41,18 @@
           </div>
         </div>
       </form>
+
+      <Transition name="slide-fade">
+        <div v-if="isNanjingSelected" class="alert alert--info" role="status" style="margin-top: 16px">
+          <span class="alert-icon" aria-hidden="true">i</span>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; width: 100%">
+            <span>
+              南京（重点属地）已接入「实时预报中心」提供未来 5 天四模式实时融合与近 2 日实况对比；本页回放库仅含 2024–2026 九城冻结历史样本（南京离线 7 天样例见下方外部试算）。
+            </span>
+            <router-link class="btn btn-primary btn-sm" to="/live">前往南京实时预报中心 →</router-link>
+          </div>
+        </div>
+      </Transition>
 
       <Transition name="slide-fade">
         <div v-if="error" class="alert alert--error" role="alert" style="margin-top: 16px">
@@ -158,6 +172,7 @@ const threshold = ref('HEAVY')
 const result = ref(null)
 const loading = ref(false)
 const error = ref('')
+const isNanjingSelected = computed(() => city.value === 'NANJING')
 
 const modelBarOption = computed(() => {
   const r = result.value
@@ -202,6 +217,9 @@ onMounted(async () => {
 async function load() {
   error.value = ''
   result.value = null
+  if (city.value === 'NANJING') {
+    return
+  }
   loading.value = true
   try {
     result.value = await apiFetch(
