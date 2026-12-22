@@ -6,7 +6,8 @@
 基于多源数据融合的气象灾害预测与预警教学演示系统（B/S 架构）。以**暴雨（强降水）**完成九城四模式融合与 15 子集消融实验验证，台风/雪灾/雷电等 **4 类重点灾种**均已实现历史个例研判、外部 JSON 试算与完整预警发布闭环；干旱/高温/低温/风雹 **4 类基本预测灾种**提供典型情景预设与在线参数分级预测。
 
 - 后端：FastAPI + SQLAlchemy + PyMySQL + Redis（服务端 Session）+ MySQL 8.4（迁移 `0007`，20 张表）
-- 前端：Vue 3 + Vite（Apple HIG 响应式双主题界面），Nginx 反代 `/api` 到后端
+- 实时多模式预报闭环：Open-Meteo 四模式实时拉取（全局 `httpx.Client` Keep-Alive 长连接池 + `ThreadPoolExecutor` 并发拉取预报与实况基线）、`prediction_runs` 持久化台账与实况回验
+- 前端：Vue 3 + Vite（Apple HIG 响应式双主题界面），Nginx 反代 `/api` 到后端；总览支持中国/无国界全球地图切换（`world-land.json`，Natural Earth Public Domain，无国界线）、最高 50× 缩放、点击城市自适应聚焦与实时预测城市同步，审计日志支持总页数、首末页与页码跳转
 - 编排：Docker Compose，一条命令启动 frontend / api / scheduler / mysql / redis
 
 **当前交付范围与演示入口：** 本系统以**暴雨（`RAINSTORM`）**完成九城 2024/2025/2026 无泄漏多模式融合消融实验并支持南京等外部城市 JSON 独立试算，同时在「多灾种工作台」实现 **4 类重点灾种闭环（暴雨/台风/雪灾/雷电）+ 4 类基本灾种在线预测（干旱/高温/低温/风雹）**。完整演示步骤（15 子集消融对比、长沙手算、南京试算、8 灾种工作台、审批发布、通知与响应任务）见 [演示步骤及离线启动](docs/user-guide-v1.md#defense)，全套文档导航见 [docs/README.md](docs/README.md)。
@@ -77,4 +78,4 @@ docker compose down
 ## 版权与使用声明 / Copyright & License
 
 - **原创代码与文档**：`Copyright (c) 2026 谢文瀚(Wenhan Xie)、周嘉诣(Yijia Chou). All Rights Reserved.` 仅限「信息安全综合实训」课程作业提交、答辩演示与成绩评阅，未经全体著作权人书面许可禁止任何形式的再分发、修改、公开部署或其他科研、教学及商业用途。完整中英文条款见 [LICENSE](LICENSE)。
-- **第三方依赖与数据**：后端与前端开源依赖（Python / Vue / ECharts 等）仍遵循其各自原始许可协议（MIT / BSD / Apache-2.0 等）；实时预报数据来自 Open-Meteo（CC BY 4.0，免费层限非商业用途），再分析代理标签来自 Copernicus / ECMWF ERA5，地图边界资产 [frontend/src/assets/china.json](frontend/src/assets/china.json) 归属其原始数据来源并遵循对应协议。
+- **第三方依赖与数据**：后端与前端开源依赖（Python / Vue / ECharts 等）仍遵循其各自原始许可协议（MIT / BSD / Apache-2.0 等）；实时预报数据来自 Open-Meteo（CC BY 4.0，免费层限非商业用途），再分析代理标签来自 Copernicus / ECMWF ERA5，地图边界资产 [frontend/src/assets/china.json](frontend/src/assets/china.json) 归属其原始数据来源并遵循对应协议，全球无国界陆地轮廓 [frontend/src/assets/world-land.json](frontend/src/assets/world-land.json) 基于 Natural Earth（Public Domain，仅含陆地多边形、不含国界线）。

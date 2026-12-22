@@ -486,3 +486,33 @@ def test_stale_builtin_city_code_ignored_when_coords_far_away():
     assert name == "成都"
     assert lat == pytest.approx(30.5728, abs=1e-4)
     assert lon == pytest.approx(104.0668, abs=1e-4)
+
+
+def test_fetch_open_meteo_coords_fetches_multi_and_obs_concurrently(monkeypatch):
+    import time
+
+    from backend.app.services import live_forecast
+
+    def _slow_get(url: str, timeout: int = 15, retries: int = 2):
+        time.sleep(0.15)
+        if "models=" in url:
+            return {"hourly": {"time": ["2026-12-23T00:00"]}}
+        return {"hourly": {"time": ["2026-12-22T00:00"], "precipitation": [0.0]}}
+
+    monkeypatch.setattr(live_forecast, "_http_get_json", _slow_get)
+    t0 = time.perf_counter()
+    res = live_forecast._fetch_open_meteo_coords(32.0603, 118.7969, past_days=2, forecast_days=5)
+    elapsed = time.perf_counter() - t0
+    assert res["multi"]["hourly"]["time"] == ["2026-12-23T00:00"]
+    assert res["obs"]["hourly"]["time"] == ["2026-12-22T00:00"]
+    assert elapsed < 0.28
+
+    def _obs_fail(url: str, timeout: int = 15, retries: int = 2):
+        if "models=" in url:
+            return {"hourly": {"time": ["2026-12-23T00:00"]}}
+        raise RuntimeError("obs timeout")
+
+    monkeypatch.setattr(live_forecast, "_http_get_json", _obs_fail)
+    res_degraded = live_forecast._fetch_open_meteo_coords(32.0603, 118.7969, past_days=2, forecast_days=5)
+    assert res_degraded["multi"]["hourly"]["time"] == ["2026-12-23T00:00"]
+    assert res_degraded["obs"] is None

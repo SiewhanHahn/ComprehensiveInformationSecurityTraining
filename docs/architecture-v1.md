@@ -88,6 +88,17 @@
 
 提供追加式写入和管理员查询。业务 API 不提供更新或删除审计日志的能力。审计记录不得保存密码、令牌或完整外部密钥。
 
+### 4.6 实时多模式预报服务
+
+实现见 `backend/app/services/live_forecast.py`，面向全球任意城市检索与动态闭环演示：
+
+- **外部数据源**：Open-Meteo 地理编码接口（`geocoding-api.open-meteo.com`）、四模式逐小时预报（`ecmwf_ifs025` / `gfs_global` / `icon_global` / `gem_global`）及近 2 日 `best-match` 实况参考基线。
+- **传输性能与容错设计**：
+  - 使用全局复用的 `httpx.Client` Keep-Alive 长连接池（`max_connections=16`、`max_keepalive_connections=8`、`keepalive_expiry=30.0`），避免每次跨境请求重复 DNS/TCP/TLS 握手，并在中间网关静默断连时自动重试（最多 2 次、退避 `0.5s`）。
+  - 使用 `ThreadPoolExecutor(max_workers=2)` 并发拉取四模式逐小时预报（超时 `15s`）与近 2 日实况参考基线（超时 `10s`）；实况基线拉取失败时仅降级为 `obs=None`，不阻塞主预报返回。
+  - 结合进程内缓存与 Redis 缓存（预报 `TTL=900s`、地理编码 `TTL=600s`）；外部服务不可用或限流时自动降级到本地离线快照 / 内置城市表。
+- **持久化与溯源**：每次实时预测均写入 `prediction_runs` 台账，记录原始请求参数、拉取耗时 `fetch_latency_ms`、响应体 `SHA-256` 指纹及审计日志，并支持后续拉取最新实况回验计算 MAE。本地四模式融合与 8 灾种阈值判定耗时通常 `< 10 ms`，主要延迟仍来自国内部署节点至欧洲 Open-Meteo 的跨境网络 RTT。
+
 ### 4.6 Redis 缓存与会话边界
 
 Redis 保存可重建、可过期的缓存，以及服务端 Session。业务事实、预报/观测记录、审批结果和审计日志必须持久化到 MySQL；清空 Redis 只应导致会话失效和缓存重建，不得丢失权威业务数据。

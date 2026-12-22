@@ -6,6 +6,7 @@
 数据源：Open-Meteo 实时多模式接口（免 API Key）：
   - 四模式逐小时预报：ecmwf_ifs025 / gfs_global / icon_global / gem_global
   - 近 2 日实况对比基线：best-match 归档序列（标注为 Open-Meteo 实况参考序列）
+  - 传输优化：全局 `httpx.Client` Keep-Alive 连接池（`keepalive_expiry=30s`）+ `ThreadPoolExecutor` 并发拉取预报与实况；
   - 缓存：内存 + Redis（TTL=900s）；网络失败或限流时自动降级到本地离线快照。
 """
 
@@ -18,7 +19,6 @@ import re
 import secrets
 import time
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -26,6 +26,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
+import httpx
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -125,17 +126,39 @@ def _redis_set(key: str, value: dict[str, Any], ttl: int) -> None:
         pass
 
 
+_HTTP_CLIENT_LOCK = Lock()
+_http_client: httpx.Client | None = None
+
+
+def _get_http_client() -> httpx.Client:
+    global _http_client
+    if _http_client is None:
+        with _HTTP_CLIENT_LOCK:
+            if _http_client is None:
+                _http_client = httpx.Client(
+                    headers={"User-Agent": "weather-warning-edu/1.0"},
+                    limits=httpx.Limits(
+                        max_connections=16,
+                        max_keepalive_connections=8,
+                        keepalive_expiry=30.0,
+                    ),
+                    follow_redirects=True,
+                )
+    return _http_client
+
+
 def _http_get_json(url: str, timeout: int = 15, retries: int = 2) -> dict[str, Any]:
-    req = urllib.request.Request(url, headers={"User-Agent": "weather-warning-edu/1.0"})
+    client = _get_http_client()
     last_exc: Exception | None = None
     for attempt in range(retries):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+            resp = client.get(url, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
         except Exception as exc:
             last_exc = exc
             if attempt + 1 < retries:
-                time.sleep(1.0)
+                time.sleep(0.5)
     assert last_exc is not None
     raise last_exc
 
@@ -261,25 +284,27 @@ def _fetch_open_meteo_coords(
         "timezone": "Asia/Shanghai",
     }
     multi_url = f"{OPEN_METEO_FORECAST_URL}?{urllib.parse.urlencode(query_params)}"
+    query_obs = urllib.parse.urlencode(
+        {
+            "latitude": round(float(lat), 4),
+            "longitude": round(float(lon), 4),
+            "hourly": "precipitation,wind_speed_10m,temperature_2m",
+            "wind_speed_unit": "ms",
+            "past_days": past_days,
+            "forecast_days": 1,
+            "timezone": "Asia/Shanghai",
+        }
+    )
+    obs_url = f"{OPEN_METEO_FORECAST_URL}?{query_obs}"
     t0 = time.perf_counter()
-    multi = _http_get_json(multi_url, timeout=15)
-
-    obs: dict[str, Any] | None = None
-    try:
-        query_obs = urllib.parse.urlencode(
-            {
-                "latitude": round(float(lat), 4),
-                "longitude": round(float(lon), 4),
-                "hourly": "precipitation,wind_speed_10m,temperature_2m",
-                "wind_speed_unit": "ms",
-                "past_days": past_days,
-                "forecast_days": 1,
-                "timezone": "Asia/Shanghai",
-            }
-        )
-        obs = _http_get_json(f"{OPEN_METEO_FORECAST_URL}?{query_obs}", timeout=10)
-    except Exception:
-        obs = None
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        multi_future = pool.submit(_http_get_json, multi_url, 15)
+        obs_future = pool.submit(_http_get_json, obs_url, 10)
+        multi = multi_future.result()
+        try:
+            obs: dict[str, Any] | None = obs_future.result()
+        except Exception:
+            obs = None
 
     fetch_latency_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
     fetched_at = _now_shanghai().isoformat(timespec="seconds")
