@@ -34,7 +34,7 @@ const props = defineProps({
   sweep: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['georoam'])
+const emit = defineEmits(['georoam', 'point-click'])
 
 const host = ref(null)
 const ready = ref(false)
@@ -69,6 +69,17 @@ async function ensureChart() {
     const geo = chart?.getOption()?.geo?.[0]
     if (geo) {
       emit('georoam', { zoom: geo.zoom, center: geo.center })
+    }
+  })
+  chart.on('click', (params) => {
+    if (params?.componentType === 'series' && Array.isArray(params?.value) && params.value.length >= 2) {
+      emit('point-click', {
+        name: params.name || '',
+        lon: Number(params.value[0]),
+        lat: Number(params.value[1]),
+        data: params.data || null,
+        seriesName: params.seriesName || ''
+      })
     }
   })
   ready.value = true

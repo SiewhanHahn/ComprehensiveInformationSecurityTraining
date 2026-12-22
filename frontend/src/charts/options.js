@@ -422,7 +422,7 @@ export function worldLandMap(points, view = {}) {
       map: 'world-land',
       roam: true,
       silent: true,
-      scaleLimit: { min: 0.9, max: 8.0 },
+      scaleLimit: { min: 0.9, max: 50.0 },
       zoom: view.zoom ?? 1.15,
       center: view.center ?? [20, 20],
       label: { show: false },

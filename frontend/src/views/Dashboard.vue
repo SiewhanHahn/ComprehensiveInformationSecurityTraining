@@ -124,6 +124,7 @@
         :height="416"
         :aria-label="mapScope === 'world' ? '全球陆地轮廓地图，库内城市分布' : '中国地图，十城预警分布'"
         @georoam="onMapGeoRoam"
+        @point-click="onMapPointClick"
       >
         <template #overlay>
           <div class="map-glass-pill">
@@ -151,9 +152,9 @@
             <button
               type="button"
               class="map-pill-btn"
-              :class="{ 'is-active': mapFocusedNanjing }"
-              :aria-pressed="mapFocusedNanjing"
-              @click="focusNanjing"
+              :class="{ 'is-active': mapFocusActive }"
+              :aria-pressed="mapFocusActive"
+              @click="focusActiveCity"
             >
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path
@@ -164,7 +165,7 @@
                 />
                 <circle cx="10" cy="8.5" r="1.9" fill="currentColor" />
               </svg>
-              <span>聚焦南京</span>
+              <span>{{ focusButtonLabel }}</span>
             </button>
             <span class="map-pill-divider" aria-hidden="true"></span>
             <span class="map-zoom-readout mono" aria-live="polite">{{ mapZoomLabel }}</span>
@@ -336,21 +337,51 @@ const MAP_MIN_ZOOM = 0.9
 const MAP_MAX_ZOOM = 6.0
 const WORLD_DEFAULT_ZOOM = 1.15
 const WORLD_DEFAULT_CENTER = [20, 20]
-const WORLD_MAX_ZOOM = 8.0
+const WORLD_MAX_ZOOM = 50.0
 const NANJING_CENTER = [118.7969, 32.0603]
-const NANJING_ZOOM = 3.4
-const WORLD_NANJING_ZOOM = 4.8
+const DEFAULT_FOCUS_CITY = { name: '南京', center: NANJING_CENTER }
 
 const mapChartRef = ref(null)
 const mapScope = ref('china')
 const mapZoom = ref(MAP_DEFAULT_ZOOM)
 const mapCenter = ref([...MAP_DEFAULT_CENTER])
-const mapFocusedNanjing = ref(false)
+const focusedCity = ref({ ...DEFAULT_FOCUS_CITY })
+const mapFocusActive = ref(false)
+const focusButtonLabel = computed(() => `聚焦${focusedCity.value.name}`)
 const currentMapMaxZoom = computed(() => (mapScope.value === 'world' ? WORLD_MAX_ZOOM : MAP_MAX_ZOOM))
 const mapZoomLabel = computed(() => `${Number(mapZoom.value).toFixed(1)}×`)
 
 function clampMapZoom(val) {
   return Math.min(currentMapMaxZoom.value, Math.max(MAP_MIN_ZOOM, Number(val)))
+}
+
+function getCurrentScopePoints(scope = mapScope.value) {
+  return scope === 'world' ? worldMapPoints.value : chinaMapPoints.value
+}
+
+function computeAdaptiveCityZoom(lon, lat, scope = mapScope.value) {
+  const points = getCurrentScopePoints(scope)
+  let minDist = Infinity
+  for (const pt of points) {
+    const dist = Math.hypot(Number(pt.lon) - lon, Number(pt.lat) - lat)
+    if (dist > 0.05 && dist < minDist) {
+      minDist = dist
+    }
+  }
+  let zoom
+  if (scope === 'world') {
+    if (minDist <= 1.8) zoom = 18
+    else if (minDist <= 4.0) zoom = 12
+    else if (minDist <= 10.0) zoom = 8
+    else if (minDist <= 20.0) zoom = 6
+    else zoom = 5
+  } else {
+    if (minDist <= 1.8) zoom = 5.2
+    else if (minDist <= 3.5) zoom = 4.0
+    else if (minDist <= 6.0) zoom = 3.4
+    else zoom = 2.6
+  }
+  return clampMapZoom(zoom)
 }
 
 function applyMapView(zoom, center) {
@@ -366,24 +397,30 @@ function setMapScope(scope) {
   if (scope !== 'china' && scope !== 'world') return
   if (mapScope.value === scope) return
   mapScope.value = scope
-  mapFocusedNanjing.value = false
+  mapFocusActive.value = false
   if (scope === 'world') {
     applyMapView(WORLD_DEFAULT_ZOOM, WORLD_DEFAULT_CENTER)
   } else {
+    const chinaNames = new Set(cities.value.map((c) => c.name))
+    if (!chinaNames.has(focusedCity.value.name)) {
+      focusedCity.value = { ...DEFAULT_FOCUS_CITY }
+    }
     applyMapView(MAP_DEFAULT_ZOOM, MAP_DEFAULT_CENTER)
   }
 }
 
 function zoomInMap() {
-  applyMapView(mapZoom.value * 1.35)
+  const factor = mapScope.value === 'world' ? 1.5 : 1.35
+  applyMapView(mapZoom.value * factor)
 }
 
 function zoomOutMap() {
-  applyMapView(mapZoom.value / 1.35)
+  const factor = mapScope.value === 'world' ? 1.5 : 1.35
+  applyMapView(mapZoom.value / factor)
 }
 
 function resetMapView() {
-  mapFocusedNanjing.value = false
+  mapFocusActive.value = false
   if (mapScope.value === 'world') {
     applyMapView(WORLD_DEFAULT_ZOOM, WORLD_DEFAULT_CENTER)
   } else {
@@ -391,20 +428,30 @@ function resetMapView() {
   }
 }
 
-function focusNanjing() {
-  if (mapFocusedNanjing.value) {
+function onMapPointClick(point) {
+  const lon = Number(point?.lon)
+  const lat = Number(point?.lat)
+  if (!point?.name || !Number.isFinite(lon) || !Number.isFinite(lat)) return
+  focusedCity.value = { name: point.name, center: [lon, lat] }
+  mapFocusActive.value = true
+  applyMapView(computeAdaptiveCityZoom(lon, lat, mapScope.value), [lon, lat])
+}
+
+function focusActiveCity() {
+  if (mapFocusActive.value) {
     resetMapView()
     return
   }
-  mapFocusedNanjing.value = true
-  applyMapView(mapScope.value === 'world' ? WORLD_NANJING_ZOOM : NANJING_ZOOM, NANJING_CENTER)
+  mapFocusActive.value = true
+  const [lon, lat] = focusedCity.value.center
+  applyMapView(computeAdaptiveCityZoom(lon, lat, mapScope.value), focusedCity.value.center)
 }
 
 function onMapGeoRoam({ zoom, center } = {}) {
   if (typeof zoom === 'number' && Number.isFinite(zoom)) {
     mapZoom.value = Number(clampMapZoom(zoom).toFixed(2))
     if (mapZoom.value < 2.2) {
-      mapFocusedNanjing.value = false
+      mapFocusActive.value = false
     }
   }
   if (Array.isArray(center) && center.length === 2) {
@@ -534,12 +581,8 @@ const mapSubtitle = computed(() =>
     : '十城（含南京）预警分布 · 支持滚轮/按钮缩放与拖拽平移'
 )
 
-const mapOption = computed(() => {
-  if (mapScope.value === 'world') {
-    if (!worldMapPoints.value.length) return null
-    return worldLandMap(worldMapPoints.value)
-  }
-  if (!cities.value.length) return null
+const chinaMapPoints = computed(() => {
+  if (!cities.value.length) return []
   const byCity = {}
   for (const city of cities.value) {
     const coord = CITY_COORDS[city.code]
@@ -560,7 +603,16 @@ const mapOption = computed(() => {
       point.risk = w.risk_level
     }
   }
-  return chinaMap(Object.values(byCity))
+  return Object.values(byCity)
+})
+
+const mapOption = computed(() => {
+  if (mapScope.value === 'world') {
+    if (!worldMapPoints.value.length) return null
+    return worldLandMap(worldMapPoints.value)
+  }
+  if (!chinaMapPoints.value.length) return null
+  return chinaMap(chinaMapPoints.value)
 })
 
 const radarOption = computed(() =>

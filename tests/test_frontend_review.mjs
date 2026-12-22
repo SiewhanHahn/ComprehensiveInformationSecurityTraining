@@ -1531,7 +1531,7 @@ test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supp
   assert.equal(worldOpt.geo.map, 'world-land')
   assert.equal(worldOpt.geo.silent, true)
   assert.equal(worldOpt.geo.roam, true)
-  assert.deepEqual(worldOpt.geo.scaleLimit, { min: 0.9, max: 8 })
+  assert.deepEqual(worldOpt.geo.scaleLimit, { min: 0.9, max: 50 })
   assert.equal(worldOpt.series.length, 3)
   assert.equal(worldOpt.series[0].data.length, 1)
   assert.equal(worldOpt.series[1].data.length, 1)
@@ -1542,7 +1542,7 @@ test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supp
   const { exposed, scope, mountedHooks } = instantiateSetupScript('src/views/Dashboard.vue', {
     '../api': {
       apiFetch: async (url) => {
-        if (url === '/cities') return [{ code: 'NANJING', name: '南京' }]
+        if (url === '/cities') return [{ code: 'NANJING', name: '南京' }, { code: 'SHANGHAI', name: '上海' }]
         if (url === '/metrics/experiments') return []
         if (url === '/metrics/experiments/10mm') {
           return {
@@ -1558,6 +1558,7 @@ test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supp
           return {
             items: [
               { city_code: 'NANJING', city_name: '南京', lat: 32.0603, lon: 118.7969 },
+              { city_code: 'GEO_HRB', city_name: '哈尔滨', lat: 45.75, lon: 126.65 },
               { city_code: 'GEO_LA', city_name: '洛杉矶', lat: 34.0522, lon: -118.2437 },
               { city_code: 'GEO_TYO', city_name: '东京', lat: 35.6762, lon: 139.6503 },
             ],
@@ -1568,7 +1569,12 @@ test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supp
       },
     },
     '../ui/useCountUp': { useCountUp: (v) => v },
-    '../data/cityCoords': { CITY_COORDS: { NANJING: [118.7969, 32.0603] } },
+    '../data/cityCoords': {
+      CITY_COORDS: {
+        NANJING: [118.7969, 32.0603],
+        SHANGHAI: [121.4737, 31.2304],
+      },
+    },
     '../charts/options': {
       baselineRadar: () => ({}),
       chinaMap,
@@ -1595,26 +1601,52 @@ test('chinaMap and worldLandMap configure roam/scaleLimit and Dashboard.vue supp
     assert.match(html, /聚焦南京/)
     assert.match(html, /1\.3×/)
 
-    assert.equal(exposed.worldMapPoints.value.length, 3)
+    assert.equal(exposed.worldMapPoints.value.length, 5)
     assert.equal(exposed.mapOption.value.geo.map, 'china')
     exposed.setMapScope('world')
     assert.equal(exposed.mapOption.value.geo.map, 'world-land')
     assert.equal(exposed.mapZoom.value, 1.15)
-    exposed.focusNanjing()
-    assert.equal(exposed.mapZoom.value, 4.8)
+
+    // Clicking dense city (南京, near 上海) uses higher adaptive zoom than isolated city (洛杉矶)
+    exposed.onMapPointClick({ name: '南京', lon: 118.7969, lat: 32.0603 })
+    assert.equal(exposed.mapFocusActive.value, true)
+    assert.equal(exposed.focusButtonLabel.value, '聚焦南京')
+    const nanjingWorldZoom = exposed.mapZoom.value
+    assert.equal(nanjingWorldZoom, 12)
+
+    exposed.onMapPointClick({ name: '哈尔滨', lon: 126.65, lat: 45.75 })
+    assert.equal(exposed.focusedCity.value.name, '哈尔滨')
+    assert.equal(exposed.focusButtonLabel.value, '聚焦哈尔滨')
+    assert.equal(exposed.mapFocusActive.value, true)
+    assert.equal(exposed.mapZoom.value, 6)
+    const harbinHtml = await renderToString(app)
+    assert.match(harbinHtml, /聚焦哈尔滨/)
+
+    exposed.onMapPointClick({ name: '洛杉矶', lon: -118.2437, lat: 34.0522 })
+    assert.equal(exposed.focusButtonLabel.value, '聚焦洛杉矶')
+    const laWorldZoom = exposed.mapZoom.value
+    assert.equal(laWorldZoom, 5)
+    assert.ok(nanjingWorldZoom > laWorldZoom)
+
+    // Zooming in on world map clamps at 50x
+    for (let i = 0; i < 8; i += 1) exposed.zoomInMap()
+    assert.equal(exposed.mapZoom.value, 50)
+
+    // Switching back to china scope from an overseas focused city resets to 聚焦南京
     exposed.setMapScope('china')
-    assert.equal(exposed.mapFocusedNanjing.value, false)
+    assert.equal(exposed.mapFocusActive.value, false)
+    assert.equal(exposed.focusButtonLabel.value, '聚焦南京')
     assert.equal(exposed.mapZoom.value, 1.32)
 
-    exposed.focusNanjing()
-    assert.equal(exposed.mapFocusedNanjing.value, true)
-    assert.equal(exposed.mapZoom.value, 3.4)
+    exposed.focusActiveCity()
+    assert.equal(exposed.mapFocusActive.value, true)
+    assert.equal(exposed.mapZoom.value, 4)
     exposed.zoomInMap()
     exposed.zoomInMap()
     exposed.zoomInMap()
     assert.equal(exposed.mapZoom.value, 6)
     exposed.resetMapView()
-    assert.equal(exposed.mapFocusedNanjing.value, false)
+    assert.equal(exposed.mapFocusActive.value, false)
     assert.equal(exposed.mapZoom.value, 1.32)
     exposed.zoomOutMap()
     exposed.zoomOutMap()
